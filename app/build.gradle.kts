@@ -23,6 +23,7 @@ android {
     }
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
+        release { vcsInfo.include = false }
     }
     buildFeatures {
         compose = true

@@ -13,3 +13,5 @@ bash scripts/test-release-version.sh
 On Windows use gradlew.bat and Git Bash for shell scripts. Use a disposable device or emulator for instrumentation. Outputs are app/build/outputs/apk/debug/app-debug.apk and app/build/outputs/apk/release/app-release-unsigned.apk. Debug installs have an independent .debug ID. Stdout reports and lint HTML live in app/build/reports. Never sign a public APK with a debug key.
 
 Dependency checks cover wrapper checksums, pinned actions, catalog versions and npm integrity. npm ci runs with lifecycle scripts disabled. Formatting covers whitespace and final newlines. Android Lint provides static analysis. Review dependency diffs and license changes before accepting an automated upgrade.
+
+Release builds exclude the generated VCS stamp so build output from a Git checkout also matches a source archive. Preserve provenance separately with the immutable release tag, exact commit and verified checksum.
