@@ -19,6 +19,6 @@ junit = { module = "junit:junit", version = "4.13.2" }
 runner = { module = "androidx.test:runner", version = "1.7.0" }
 uitest = { module = "androidx.compose.ui:ui-test-junit4" }
 testmanifest = { module = "androidx.compose.ui:ui-test-manifest" }
-zxing = { module = "com.google.zxing:core", version = "3.5.3" }
+zxing = { module = "com.google.zxing:core", version = "3.5.4" }
 
 webkit = { module = "androidx.webkit:webkit", version = "1.14.0" }
