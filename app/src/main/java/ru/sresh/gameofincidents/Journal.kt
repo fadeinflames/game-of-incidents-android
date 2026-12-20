@@ -22,7 +22,8 @@ data class Screen(
     val detail: JSONObject? = null, val attempt: JSONObject? = null, val materials: JSONObject? = null,
     val busy: Boolean = false, val error: String = "", val synced: Boolean = false,
     val clockBase: Long = System.currentTimeMillis() - SystemClock.elapsedRealtime(),
-    val stars: Set<String> = emptySet(), val theme: String = "system"
+    val stars: Set<String> = emptySet(), val theme: String = "system",
+    val checks: CheckSnapshot? = null
 )
 
 class Journal(application: Application) : AndroidViewModel(application) {
@@ -179,7 +180,7 @@ class Journal(application: Application) : AndroidViewModel(application) {
     }
 
     fun home() = act {
-        screen = screen.copy(page = Page.CATALOG, attempt = null, materials = null, detail = null, synced = false)
+        screen = screen.copy(page = Page.CATALOG, attempt = null, materials = null, detail = null, synced = false, checks = null)
         populate(api.me())
     }
     fun settings() { screen = screen.copy(page = Page.SETTINGS) }
@@ -210,13 +211,15 @@ class Journal(application: Application) : AndroidViewModel(application) {
     private suspend fun showAttempt(id: String) {
         val info = api.materials(id)
         val attempt = info.getJSONObject("session")
+        require(attempt.str("id") == id)
         val material = info.getJSONObject("materials")
         val offline = obj("title" to material.str("title"), "summary" to material.str("summary"),
             "brief" to (material.optJSONObject("brief") ?: JSONObject()))
         prefs.edit().putString("brief:" + screen.server + "|" + screen.accountId, offline.toString()).apply()
         if (attempt.str("status") !in finished) AttemptExtras.updateWidget(getApplication(), attempt)
         previous = if (screen.page == Page.HISTORY) Page.HISTORY else Page.CATALOG
-        screen = screen.copy(page = Page.SESSION, attempt = attempt, materials = info, clockBase = base(info))
+        screen = screen.copy(page = Page.SESSION, attempt = attempt, materials = info, clockBase = base(info),
+            checks = attempt.readCheck())
     }
 
     fun back() {
@@ -225,7 +228,7 @@ class Journal(application: Application) : AndroidViewModel(application) {
             Page.SERVER, Page.CATALOG -> Unit
             Page.LOGIN -> servers()
             Page.SESSION -> if (previous == Page.HISTORY) {
-                screen = screen.copy(page = Page.HISTORY, attempt = null, materials = null)
+                screen = screen.copy(page = Page.HISTORY, attempt = null, materials = null, checks = null)
                 history()
             } else home()
             else -> home()
@@ -248,7 +251,8 @@ class Journal(application: Application) : AndroidViewModel(application) {
     private suspend fun reconcile(id: String, ticket: Long, force: Boolean) {
         val latest = api.session(id)
         val old = screen.attempt ?: return
-        if (ticket != revision || old.str("id") != id || old.str("status") in finished) return
+        if (ticket != revision || old.str("id") != id || latest.str("id") != id || old.str("status") in finished) return
+        if ((latest.checkNumber() ?: Int.MAX_VALUE) < (old.checkNumber() ?: 0)) return
         if (old.str("status") !in setOf("RUNNING", "CHECKING") && latest.str("status") in setOf("RUNNING", "CHECKING"))
             AttemptExtras.notify(getApplication(), id, tr("Стенд готов", "Environment ready"), tr("Можно продолжить тренировку", "Your training is ready"), "ready")
         val remaining = millis(latest.str("expiresAt"))?.minus(screen.clockBase + SystemClock.elapsedRealtime())
@@ -257,9 +261,16 @@ class Journal(application: Application) : AndroidViewModel(application) {
         AttemptExtras.updateWidget(getApplication(), latest)
         val refresh = force || latest.str("status") in finished || old.str("hintsUsed") != latest.str("hintsUsed")
         val info = if (refresh) api.materials(id) else null
-        if (ticket != revision || screen.attempt?.str("id") != id) return
-        val newest = info?.optJSONObject("session")?.takeIf { it.str("status") in finished } ?: latest
+        if (ticket != revision || screen.attempt !== old) return
+        val materialState = info?.getJSONObject("session")
+        require(materialState == null || materialState.str("id") == id)
+        val newest = materialState?.takeIf {
+            (latest.str("status") !in finished || it.str("status") in finished) &&
+                (it.checkNumber() ?: 0) >= (latest.checkNumber() ?: 0)
+        } ?: latest
+        val checks = compareChecks(screen.checks, latest.readCheck())
         screen = screen.copy(attempt = newest, materials = info ?: screen.materials,
+            checks = if (newest === latest) checks else compareChecks(checks, newest.readCheck()),
             clockBase = info?.let(::base) ?: screen.clockBase, error = "")
     }
 

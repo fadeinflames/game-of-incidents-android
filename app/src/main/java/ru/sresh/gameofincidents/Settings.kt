@@ -7,12 +7,11 @@ import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.google.zxing.*
 import com.google.zxing.common.HybridBinarizer
 import kotlinx.coroutines.*
@@ -49,6 +48,25 @@ fun QrImport(choose: (String) -> Unit) {
 }
 
 const val PROJECT = "fadeinflames/game-of-incidents-android"
+
+@Composable
+internal fun Appearance(selected: String, onChange: (String) -> Unit) {
+    val modes = listOf("system" to tr("Система", "System"), "light" to tr("Светлая", "Light"),
+        "dark" to tr("Тёмная", "Dark"), "AMOLED" to "AMOLED")
+    Column {
+        Label(tr("Тема", "Appearance"))
+        modes.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { (key, title) ->
+                    FilterChip(selected == key, { onChange(key) }, { Text(title) },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        leadingIcon = if (selected == key) ({ Text("✓") }) else null)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun Settings(vm: Journal, s: Screen) = Sheet {
     val scope = rememberCoroutineScope()
@@ -56,6 +74,7 @@ fun Settings(vm: Journal, s: Screen) = Sheet {
     val prefs = vm.prefs
     Heading(s.user)
     Label(s.server)
+    Appearance(s.theme, vm::theme)
     var alerts by remember { mutableStateOf(prefs.getBoolean("attemptAlerts", false)) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         alerts = granted
@@ -71,13 +90,6 @@ fun Settings(vm: Journal, s: Screen) = Sheet {
     }
     Action(tr("Сменить сервер", "Switch server"), !s.busy) { vm.servers() }
     OutlinedButton(onClick = vm::logout, enabled = !s.busy) { Text(tr("Выйти", "Sign out")) }
-    Label(tr("Тема", "Appearance"))
-    Row(Modifier.horizontalScroll(rememberScrollState())) {
-        listOf("system" to tr("Система", "System"), "light" to tr("Светлая", "Light"),
-            "dark" to tr("Тёмная", "Dark"), "AMOLED" to "AMOLED").forEach { (key, title) ->
-            FilterChip(s.theme == key, { vm.theme(key) }, { Text(title) })
-        }
-    }
     Heading(tr("Обновления", "Updates"))
     Label("v" + BuildConfig.VERSION_NAME + " · " + BuildConfig.VERSION_CODE)
     var mode by remember { mutableStateOf(prefs.getString("mode", "manual")) }

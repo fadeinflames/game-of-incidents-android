@@ -2,6 +2,7 @@ package ru.sresh.gameofincidents
 
 import org.junit.Assert.*
 import org.junit.Test
+import androidx.compose.ui.text.input.TextFieldValue
 
 class ProtocolTest {
     @Test fun originBoundary() {
@@ -19,5 +20,30 @@ class ProtocolTest {
         assertEquals("\u0003", modifiedKey("c", true, false))
         assertEquals("\u001b\u0012", modifiedKey("r", true, true))
         assertEquals("я", modifiedKey("я", true, false))
+    }
+
+    @Test fun logTextDropsTerminalControlBytesButKeepsLinesAndTabs() {
+        assertEquals("first\nsecond\tvalue", safeTerminalText("first\u001b[31m\u0007\nsecond\tvalue\u007f"))
+        assertEquals("one\ntwo\n", safeTerminalText("one\u001b[201~\ntwo\n"))
+    }
+
+    @Test fun draftCursorMovesByCharacterAndWord() {
+        val text = TextFieldValue("one two", selection = androidx.compose.ui.text.TextRange(1))
+        assertEquals(2, moveDraftCursor(text, 1, false).selection.start)
+        assertEquals(4, moveDraftCursor(text, 1, true).selection.start)
+        assertEquals(4, moveDraftCursor(TextFieldValue("one two", selection = androidx.compose.ui.text.TextRange(5)), -1, true).selection.start)
+    }
+
+    @Test fun draftUndoObservationsAndExtraKeySelectionStayLocalAndBounded() {
+        val original = TextFieldValue("original")
+        val edited = TextFieldValue("edited")
+        assertEquals(original to null, undoDraft(edited, original))
+        assertTrue(canAddObservation(2, "failed request", "upstream timeout"))
+        assertFalse(canAddObservation(3, "failed request", "upstream timeout"))
+        assertFalse(canAddObservation(0, "", "hypothesis"))
+        val keys = updateKeySet(setOf("Esc", "/"), "Home", true)
+        assertEquals(setOf("Esc", "/", "Home"), keys)
+        assertEquals(setOf("Esc", "/"), updateKeySet(keys, "Home", false))
+        assertFalse(canAddObservation(1, "x".repeat(321), ""))
     }
 }

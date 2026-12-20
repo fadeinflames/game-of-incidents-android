@@ -9,6 +9,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -17,6 +19,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.CoroutineScope
 import org.json.JSONObject
 
@@ -26,14 +30,63 @@ fun modifiedKey(data: String, ctrl: Boolean, alt: Boolean): String {
     return (if (alt) "\u001b" else "") + key
 }
 
+/** Keep printable text and explicit line structure; never replay terminal control bytes from a log. */
+private val terminalControl = Regex("""(?:\x1B\[|\x9B)[0-?]*[ -/]*[@-~]|\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)?|[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F\u202A-\u202E\u2066-\u2069]""")
+fun safeTerminalText(value: String) = terminalControl.replace(value, "")
+
+fun moveDraftCursor(value: TextFieldValue, direction: Int, byWord: Boolean): TextFieldValue {
+    val text = value.text
+    var cursor = value.selection.end.coerceIn(0, text.length)
+    if (!byWord) cursor = (cursor + if (direction >= 0) 1 else -1).coerceIn(0, text.length)
+    else if (direction > 0) {
+        while (cursor < text.length && !text[cursor].isWhitespace()) cursor++
+        while (cursor < text.length && text[cursor].isWhitespace()) cursor++
+    } else {
+        while (cursor > 0 && text[cursor - 1].isWhitespace()) cursor--
+        while (cursor > 0 && !text[cursor - 1].isWhitespace()) cursor--
+    }
+    return value.copy(selection = TextRange(cursor))
+}
+
+data class Observation(val tab: Int, val fragment: String, val hypothesis: String)
+fun canAddObservation(count: Int, fragment: String, hypothesis: String) =
+    count < 3 && fragment.isNotBlank() && fragment.length <= 320 && hypothesis.length <= 180
+fun updateKeySet(current: Set<String>, key: String, enabled: Boolean) = if (enabled) current + key else current - key
+fun undoDraft(current: TextFieldValue, previous: TextFieldValue?): Pair<TextFieldValue, TextFieldValue?> =
+    if (previous == null) current to null else previous to null
+
 @SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
-class Shell(context: Context, api: Platform, id: String, scope: CoroutineScope) : WebView(context) {
+class Shell(context: Context, api: Platform, id: String, scope: CoroutineScope, val tty: Int) : WebView(context) {
     var connection by mutableStateOf("")
     var ctrl by mutableStateOf(false)
     var alt by mutableStateOf(false)
     var preview by mutableStateOf<String?>(null)
+    var previewConnection by mutableIntStateOf(-1)
+    var draft by mutableStateOf(TextFieldValue(""))
+    var draftUndo by mutableStateOf<TextFieldValue?>(null)
+    var draftOpen by mutableStateOf(false)
+    var newOutput by mutableStateOf(false)
+    var searchMatch by mutableStateOf<Boolean?>(null)
+    var searchText by mutableStateOf("")
+    var observationOpen by mutableStateOf(false)
+    var observationFragment by mutableStateOf("")
+    var observationHypothesis by mutableStateOf("")
+    fun selectedOutput(selection: String): String {
+        // Changing the IME height can clear xterm's visual selection after Find.
+        val matched = if (searchMatch == true) searchText else ""
+        return safeTerminalText(selection.ifEmpty { matched })
+    }
     private var disposed = false
-    val link = Link(api, id, scope, { evaluateJavascript("writeFrame('$it')", null) }, { connection = it })
+    val link = Link(api, id, scope, { evaluateJavascript("writeFrame('$it')", null) }, {
+        preview = null
+        connection = it
+    })
+    fun review(value: String) {
+        ctrl = false
+        alt = false
+        previewConnection = link.generation
+        preview = value
+    }
 
     override fun onCreateInputConnection(info: android.view.inputmethod.EditorInfo): android.view.inputmethod.InputConnection? {
         val connection = super.onCreateInputConnection(info)
@@ -65,8 +118,30 @@ class Shell(context: Context, api: Platform, id: String, scope: CoroutineScope) 
             }
         } }
         @JavascriptInterface fun resize(cols: Int, rows: Int) { post { if (!disposed) link.resize(cols, rows) } }
-        @JavascriptInterface fun input(text: String) { post { if (!disposed) press(text) } }
-        @JavascriptInterface fun preview(text: String) { post { if (!disposed) preview = text } }
+        @JavascriptInterface fun input(text: String) {
+            val epoch = link.generation
+            post { if (!disposed && link.accepts(epoch)) press(text) }
+        }
+        @JavascriptInterface fun pasteInput(text: String, epoch: Int) {
+            post { if (!disposed && link.accepts(epoch)) link.input(text) }
+        }
+        @JavascriptInterface fun preview(text: String) { post {
+            if (!disposed) review(text)
+        } }
+        @JavascriptInterface fun selection(text: String) { post {
+            if (!disposed) {
+                draftUndo = draft
+                val start = draft.selection.min
+                val insert = selectedOutput(text)
+                draft = TextFieldValue(draft.text.replaceRange(start, draft.selection.max, insert), TextRange(start + insert.length))
+                draftOpen = true
+            }
+        } }
+        @JavascriptInterface fun observeSelection(text: String) { post {
+            if (!disposed) { observationFragment = selectedOutput(text).take(320); observationHypothesis = ""; observationOpen = true }
+        } }
+        @JavascriptInterface fun newOutput(value: Boolean) { post { if (!disposed) newOutput = value } }
+        @JavascriptInterface fun searchResult(found: Boolean) { post { if (!disposed) searchMatch = found } }
     }
 
     init {
@@ -111,19 +186,29 @@ fun Console(api: Platform, id: String, foreground: Boolean, modifier: Modifier) 
     val keyboard = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("controls", Context.MODE_PRIVATE) }
-    var symbols by remember { mutableStateOf(prefs.getBoolean("symbols", true)) }
+    var symbols by remember { mutableStateOf(prefs.getBoolean("symbols", false)) }
+    val candidates = listOf("/", "-", "~", ".", ":", "\"", "'", "_", "=", "<", ">", "$", "&", ";", "*", "[", "]", "{", "}", "\\", "Home", "End", "^C", "^D", "^R")
+    var configuredKeys by remember {
+        mutableStateOf(prefs.getStringSet("extraKeys", null)?.toSet()
+            ?: setOf("Home", "End", "/", "-", "~", ".", ":", "\"", "'", "_", "=", "<", ">", "$", "&", ";", "*", "[", "]", "{", "}", "\\"))
+    }
+    var keySettingsOpen by remember { mutableStateOf(false) }
+    val observations = remember(id) { mutableStateListOf<Observation>() }
     var font by remember { mutableIntStateOf(prefs.getInt("font", 14)) }
-    val tabs = remember(id) { mutableStateListOf(Shell(context, api, id, scope)) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var hideKeys by remember { mutableStateOf(false) }
+    var nextTty by remember(id) { mutableIntStateOf(2) }
+    val tabs = remember(id) { mutableStateListOf(Shell(context, api, id, scope, 1)) }
     var index by remember(id) { mutableIntStateOf(0) }
     val active = tabs[index]
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { tabs.forEach { it.link.pause() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { tabs.forEach { it.preview = null; it.link.pause() } }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { tabs.forEach { it.link.resume() } }
     DisposableEffect(tabs) { onDispose { tabs.forEach { it.dispose() } } }
     Column(modifier) {
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             tabs.indices.forEach { n ->
-                TextButton(onClick = { index = n }, contentPadding = PaddingValues(4.dp)) {
-                    Text(if (n == index) "● " + (n + 1) else "○ " + (n + 1))
+                TextButton(onClick = { active.ctrl = false; active.alt = false; index = n }, contentPadding = PaddingValues(4.dp)) {
+                    Text((if (n == index) "● " else "○ ") + tabs[n].tty)
                 }
             }
             if (tabs.size > 1) TextButton(onClick = {
@@ -132,12 +217,20 @@ fun Console(api: Platform, id: String, foreground: Boolean, modifier: Modifier) 
                 removed.dispose()
             }) { Text("×") }
             if (tabs.size < 3) TextButton(onClick = {
-                tabs.add(Shell(context, api, id, scope))
+                active.ctrl = false
+                active.alt = false
+                tabs.add(Shell(context, api, id, scope, nextTty++))
                 index = tabs.lastIndex
             }) { Text("+ TTY") }
             TextButton(onClick = { active.link.connect(true) }, enabled = active.connection in
                 listOf(tr("Открыт в другом окне", "Open in another window"), tr("Отключён", "Disconnected"),
                     tr("Стенд недоступен", "Lab unavailable"))) { Text(active.connection + if (active.connection == tr("На связи", "Online")) "" else " ↻") }
+            KeyButton(if (hideKeys) tr("Клавиши", "Keys") else tr("Свернуть ряд", "Hide keys")) {
+                hideKeys = !hideKeys
+                searchOpen = false
+                active.ctrl = false
+                active.alt = false
+            }
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             tabs.forEachIndexed { n, shell ->
@@ -155,7 +248,7 @@ fun Console(api: Platform, id: String, foreground: Boolean, modifier: Modifier) 
                 }
             }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
+        if (!hideKeys) Row(Modifier.horizontalScroll(rememberScrollState())) {
             listOf("Esc" to "\u001b", "Tab" to "\t", "Ctrl" to "", "Alt" to "", "←" to "\u001b[D",
                 "↑" to "\u001b[A", "↓" to "\u001b[B", "→" to "\u001b[C", "|" to "|").forEach { (title, data) ->
                 val enabled = (title == "Ctrl" && active.ctrl) || (title == "Alt" && active.alt)
@@ -167,38 +260,136 @@ fun Console(api: Platform, id: String, foreground: Boolean, modifier: Modifier) 
                     }
                 }
             }
-            KeyButton("±") { symbols = !symbols; prefs.edit().putBoolean("symbols", symbols).apply() }
+            KeyButton(tr("Ещё", "More")) { symbols = !symbols; prefs.edit().putBoolean("symbols", symbols).apply() }
+            KeyButton(tr("Черновик", "Draft")) { active.draftOpen = true }
+            KeyButton(tr("Выделение → черновик", "Selection → draft")) {
+                active.evaluateJavascript("Bridge.selection(term.getSelection())", null)
+            }
+            KeyButton(tr("Наблюдение", "Observe")) {
+                active.evaluateJavascript("Bridge.observeSelection(term.getSelection())", null)
+            }
+            KeyButton(tr("Найти", "Find")) { searchOpen = !searchOpen; active.searchMatch = null }
             KeyButton("⌨↓") { keyboard?.hide() }
         }
-        if (symbols) Row(Modifier.horizontalScroll(rememberScrollState())) {
-            KeyButton("✎") { active.preview = "" }
+        if (searchOpen) Row(verticalAlignment = Alignment.CenterVertically) {
+            val searchText = active.searchText
+            OutlinedTextField(searchText, { active.searchText = it; active.searchMatch = null }, Modifier.weight(1f),
+                singleLine = true, label = { Text(tr("В загруженном выводе", "In loaded output")) })
+            TextButton(onClick = {
+                active.evaluateJavascript("searchBuffer(" + JSONObject.quote(searchText) + ",-1)", null)
+            }) { Text("↑") }
+            TextButton(onClick = {
+                active.evaluateJavascript("searchBuffer(" + JSONObject.quote(searchText) + ",1)", null)
+            }) { Text("↓") }
+            TextButton(onClick = {
+                active.evaluateJavascript("term.scrollToBottom()", null)
+                active.newOutput = false
+                active.searchMatch = null
+                searchOpen = false
+            }) { Text(tr("Последняя строка", "Latest")) }
+            active.searchMatch?.let { found -> Text(if (found) "✓" else tr("Нет совпадения", "No match")) }
+        }
+        if (active.newOutput) {
+            TextButton(onClick = { active.evaluateJavascript("term.scrollToBottom()", null); active.newOutput = false }) {
+                Text(tr("К новым строкам", "To new lines"))
+            }
+        }
+        if (symbols && !hideKeys) Row(Modifier.horizontalScroll(rememberScrollState())) {
             KeyButton(tr("Вставка", "Paste")) {
                 val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
-                clipboard.primaryClip?.getItemAt(0)?.text?.let { active.preview = it.toString() }
+                clipboard.primaryClip?.getItemAt(0)?.text?.let {
+                    active.review(it.toString())
+                }
             }
-            for (c in "CDR") KeyButton("^$c") { active.link.input(modifiedKey(c.toString(), true, false)) }
-            for (c in "/-~.:\"'_=<>$&;*[]{}\\") KeyButton(c.toString()) { active.press(c.toString()) }
+            KeyButton("⚙") { keySettingsOpen = true }
+            for (key in candidates.filter { it in configuredKeys }) KeyButton(key) {
+                if (key == "Home") active.press("\u001b[H")
+                else if (key == "End") active.press("\u001b[F")
+                else if (key.startsWith("^")) active.link.input(modifiedKey(key.last().toString(), true, false))
+                else active.press(key)
+            }
             for (d in listOf(-1, 1)) KeyButton(if (d < 0) "A−" else "A+") {
                 font = (font + d).coerceIn(10, 26)
                 prefs.edit().putInt("font", font).apply()
             }
         }
     }
+    if (active.draftOpen) AlertDialog(
+        onDismissRequest = { active.draftOpen = false },
+        title = { Text(tr("Черновик · TTY ", "Draft · TTY ") + active.tty) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+            OutlinedTextField(active.draft, { if (it.text != active.draft.text) active.draftUndo = active.draft; active.draft = it }, minLines = 2, maxLines = 5,
+                label = { Text(tr("Локальный текст", "Local text")) })
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                TextButton(enabled = active.draftUndo != null, onClick = {
+                    val (value, undo) = undoDraft(active.draft, active.draftUndo)
+                    active.draft = value; active.draftUndo = undo
+                }) { Text(tr("Отменить правку", "Undo edit")) }
+                TextButton(onClick = { active.draftUndo = active.draft; active.draft = TextFieldValue("") }) { Text(tr("Очистить", "Clear")) }
+                TextButton(onClick = { active.draft = moveDraftCursor(active.draft, -1, true) }) { Text(tr("← слово", "← word")) }
+                TextButton(onClick = { active.draft = moveDraftCursor(active.draft, 1, true) }) { Text(tr("слово →", "word →")) }
+                TextButton(onClick = { active.draft = moveDraftCursor(active.draft, -1, false) }) { Text("←") }
+                TextButton(onClick = { active.draft = moveDraftCursor(active.draft, 1, false) }) { Text("→") }
+            }
+        } },
+        confirmButton = { TextButton(onClick = {
+            val value = active.draft.text
+            active.review(value)
+            active.draftOpen = false
+        }) { Text(tr("К вставке…", "Review insert…")) } },
+        dismissButton = { TextButton(onClick = { active.draftOpen = false }) { Text(tr("Закрыть", "Close")) } })
     active.preview?.let { value ->
         AlertDialog(onDismissRequest = { active.preview = null },
-            title = { Text(tr("Проверьте текст перед вставкой", "Review before pasting")) },
-            text = { Column {
-                OutlinedTextField(value, { active.preview = it }, maxLines = 8)
-                if (value.any { it == '\n' || it == '\r' })
-                    Text(tr("Перенос строки может выполнить команду", "Line breaks may execute commands"))
+            title = { Text(tr("Вставить в TTY ", "Insert into TTY ") + active.tty + "?") },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+                val clean = safeTerminalText(value)
+                if (value.any { it.isISOControl() } || clean != value)
+                    Text(tr("Команда может выполниться сразу. Управляющие последовательности удалены. Видны переводы строк и табуляция.",
+                        "May execute immediately. Control sequences stripped. Line endings and tabs are marked."))
+                Text(clean.replace("\r", "␍").replace("\n", "↵\n").replace("\t", "⇥"))
             } },
-            confirmButton = { TextButton(onClick = {
-                val clean = value.filter { it == '\r' || it == '\n' || it == '\t' || it >= ' ' && it != '\u007f' }
-                active.evaluateJavascript("term.paste(" + JSONObject.quote(clean) + ")", null)
+            confirmButton = { TextButton(enabled = active.link.accepts(active.previewConnection) && value.isNotEmpty(), onClick = {
+                if (active.link.accepts(active.previewConnection)) {
+                    val text = JSONObject.quote(safeTerminalText(value))
+                    active.evaluateJavascript("pasteReviewed($text,${active.previewConnection})", null)
+                }
                 active.preview = null
             }) { Text(tr("Вставить", "Paste")) } },
             dismissButton = { TextButton(onClick = { active.preview = null }) { Text(tr("Отмена", "Cancel")) } })
     }
+    if (active.observationOpen) AlertDialog(onDismissRequest = { active.observationOpen = false },
+        title = { Text(tr("Записать наблюдение", "Add observation")) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text(tr("До 3 фрагментов в памяти. При выходе из попытки записи исчезнут.",
+                "Up to 3 notes in memory. Leaving the session clears them."))
+            OutlinedTextField(active.observationFragment, { active.observationFragment = safeTerminalText(it).take(320) }, label = { Text(tr("Фрагмент", "Fragment")) })
+            OutlinedTextField(active.observationHypothesis, { active.observationHypothesis = it.take(180) }, label = { Text(tr("Что проверяю дальше", "Next hypothesis")) })
+            observations.forEachIndexed { n, note ->
+                Text("TTY " + note.tab + " · " + note.fragment + "\n" + note.hypothesis)
+                TextButton(onClick = { observations.removeAt(n) }) { Text(tr("Удалить", "Delete")) }
+            }
+        } },
+        confirmButton = { TextButton(enabled = canAddObservation(observations.size, active.observationFragment, active.observationHypothesis),
+            onClick = { observations.add(Observation(active.tty, active.observationFragment, active.observationHypothesis)); active.observationOpen = false }) {
+            Text(tr("Сохранить", "Save"))
+        } }, dismissButton = { TextButton(onClick = { active.observationOpen = false }) { Text(tr("Отмена", "Cancel")) } })
+    if (keySettingsOpen) AlertDialog(onDismissRequest = { keySettingsOpen = false },
+        title = { Text(tr("Состав ряда «Ещё»", "More keys")) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+            candidates.forEach { candidate ->
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(checked = candidate in configuredKeys, onCheckedChange = { checked ->
+                    configuredKeys = updateKeySet(configuredKeys, candidate, checked)
+                    })
+                    Text(candidate)
+                }
+            }
+        } },
+        confirmButton = { TextButton(onClick = {
+            prefs.edit().putStringSet("extraKeys", configuredKeys).apply()
+            keySettingsOpen = false
+        }) { Text(tr("Готово", "Done")) } },
+        dismissButton = { TextButton(onClick = { keySettingsOpen = false }) { Text(tr("Отмена", "Cancel")) } })
 }
 
 @Composable

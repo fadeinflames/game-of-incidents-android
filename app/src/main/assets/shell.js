@@ -13,6 +13,30 @@ const term = new Terminal({
 const fit = new FitAddon.FitAddon();
 term.loadAddon(fit);
 term.open(screenRoot);
+term.onScroll(() => {
+  if (term.buffer.active.viewportY >= term.buffer.active.baseY) {
+    Bridge.newOutput(false);
+  }
+});
+let lastSearch = "";
+let lastMatch = -1;
+function searchBuffer(query, direction) {
+  if (!query) { Bridge.searchResult(false); return; }
+  if (query !== lastSearch) { lastSearch = query; lastMatch = direction > 0 ? -1 : term.buffer.active.length; }
+  const buffer = term.buffer.active;
+  for (let step = 1; step <= buffer.length; step++) {
+    const line = (lastMatch + direction * step + buffer.length) % buffer.length;
+    const column = buffer.getLine(line)?.translateToString(true).indexOf(query) ?? -1;
+    if (column >= 0) {
+      lastMatch = line;
+      term.scrollToLine(line);
+      term.select(column, line, query.length);
+      Bridge.searchResult(true);
+      return;
+    }
+  }
+  Bridge.searchResult(false);
+}
 term.textarea.setAttribute("autocorrect", "off");
 term.textarea.setAttribute("autocapitalize", "none");
 term.textarea.setAttribute("autocomplete", "off");
@@ -23,7 +47,16 @@ document.addEventListener("click", () => {
     Bridge.keyboard();
   }
 });
-term.onData(text => Bridge.input(text));
+let pasteEpoch = null;
+function pasteReviewed(text, epoch) {
+  // xterm prepares line endings and honours the shell's bracketed paste mode.
+  pasteEpoch = epoch;
+  try { term.paste(text); } finally { pasteEpoch = null; }
+}
+term.onData(text => {
+  if (pasteEpoch === null) Bridge.input(text);
+  else Bridge.pasteInput(text, pasteEpoch);
+});
 term.onResize(({cols, rows}) => Bridge.resize(cols, rows));
 document.addEventListener("paste", e => {
   e.preventDefault();
@@ -31,7 +64,11 @@ document.addEventListener("paste", e => {
   Bridge.preview(e.clipboardData.getData("text/plain"));
 }, true);
 function writeFrame(data) {
+  const wasAtBottom = term.buffer.active.viewportY >= term.buffer.active.baseY;
   term.write(Uint8Array.from(atob(data), c => c.charCodeAt(0)));
+  if (!wasAtBottom) {
+    Bridge.newOutput(true);
+  }
 }
 function setFont(size) {
   term.options.fontSize = size;

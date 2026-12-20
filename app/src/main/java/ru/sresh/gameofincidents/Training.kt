@@ -34,11 +34,12 @@ fun Training(vm: Journal, s: Screen) {
     val status = session.str("status")
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle, id) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.watch() } }
-    var panel by remember { mutableStateOf("TTY") }
+    var panel by remember(id) { mutableStateOf("TTY") }
     var confirmation by remember { mutableStateOf<JSONObject?>(null) }
     var stopping by remember { mutableStateOf(false) }
+    var workMode by remember(id) { mutableStateOf(true) }
+    var showCheckDetails by remember(id) { mutableStateOf(false) }
     val result = session.optJSONObject("result")
-    val checks = result?.list("criteria").orEmpty()
     val done = status in finished
     val ready = status == "RUNNING" || status == "CHECKING"
     val grafana = info.str("grafanaPath") == "/grafana/$id/"
@@ -63,7 +64,7 @@ fun Training(vm: Journal, s: Screen) {
                 Text(listOf(session.str("readyAt").ifBlank { session.str("createdAt") }, session.str("finishedAt")).joinToString(" → ") { it.take(19).replace('T', ' ') } + " UTC")
                 if (info.optBoolean("legacy")) Text(tr("Материалы могут отличаться от исходной версии",
                     "Materials may differ from the original version"))
-                Verdict(result)
+                s.checks?.let { CheckSummary(it, true) } ?: Verdict(result)
                 Heading(tr("Разбор", "Debrief"))
                 Reading(info.str("debrief"))
                 info.list("timeline").forEach { Text(it.str("offsetSeconds") + " s · " + it.str("label")) }
@@ -78,29 +79,47 @@ fun Training(vm: Journal, s: Screen) {
         val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
         Column {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = vm::back, contentPadding = PaddingValues(2.dp)) { Text("‹ GOI") }
+                if (!workMode) TextButton(onClick = vm::back, contentPadding = PaddingValues(2.dp)) { Text("‹ GOI") }
                 Text(item.str("title"), maxLines = 1, modifier = Modifier.weight(1f))
                 Clock(session.str("expiresAt"), s.clockBase)
                 TextButton(onClick = { vm.change("check") }, enabled = status == "RUNNING" && !s.busy) {
                     Text(if (s.busy || status == "CHECKING") "…" else tr("Проверить", "Check"))
                 }
+                TextButton(onClick = {
+                    workMode = !workMode
+                    if (workMode) panel = "TTY"
+                }, contentPadding = PaddingValues(2.dp)) {
+                    Text(if (workMode) tr("Обычный вид", "Full view") else tr("К терминалу", "Terminal"))
+                }
             }
             Row(Modifier.horizontalScroll(rememberScrollState())) {
+                if (workMode) {
+                    TextButton(onClick = { panel = "TTY" }) { Text("TTY") }
+                    TextButton(onClick = { panel = "brief" }) { Text(tr("Задание", "Brief")) }
+                    TextButton(onClick = { panel = "tips" }) { Text(tr("Подсказки", "Hints")) }
+                    TextButton(onClick = { panel = "result" }) {
+                        Text(s.checks?.let(::checkSummary) ?: tr("Итог", "Result"), maxLines = 1)
+                    }
+                    if (grafana) TextButton(onClick = { panel = "graphs" }) { Text("Grafana") }
+                } else {
                 listOf("TTY" to "TTY", "brief" to tr("Задание", "Brief"), "tips" to tr("Подсказки", "Hints"),
-                    "result" to (if (checks.isEmpty()) tr("Итог", "Result") else
-                        tr("Выполнено ", "Passed ") + checks.count { it.optBoolean("ok") } + "/" + checks.size)
+                    "result" to (s.checks?.let { check ->
+                        checkSummary(check)
+                    } ?: tr("Итог", "Result"))
                 ).forEach { (key, title) ->
                     TextButton(onClick = { panel = key }, contentPadding = PaddingValues(5.dp)) {
                         Text(if (panel == key) "• $title" else title)
                     }
                 }
                 if (grafana) TextButton(onClick = { panel = "graphs" }) { Text("Grafana") }
+                }
                 TextButton(onClick = { stopping = true }) { Text(tr("Стоп", "Stop")) }
             }
             Row(Modifier.weight(1f)) {
                 if (wide) {
                     Box(Modifier.fillMaxWidth(fraction)) {
-                        TrainingPanel(if (panel == "TTY") "brief" else panel, info, item, result, vm.api, id, s) { confirmation = it }
+                        TrainingPanel(if (panel == "TTY") "brief" else panel, info, item, result, vm.api, id, s,
+                            showCheckDetails, { showCheckDetails = !showCheckDetails }) { confirmation = it }
                     }
                     Box(Modifier.width(14.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerHighest)
                         .draggable(rememberDraggableState { fraction = (fraction + it / widthPx).coerceIn(0.25f, 0.65f) },
@@ -110,7 +129,8 @@ fun Training(vm: Journal, s: Screen) {
                     val visible = wide || panel == "TTY"
                     Console(vm.api, id, visible, Modifier.fillMaxSize())
                     if (!visible) Surface(Modifier.fillMaxSize()) {
-                        TrainingPanel(panel, info, item, result, vm.api, id, s) { confirmation = it }
+                        TrainingPanel(panel, info, item, result, vm.api, id, s,
+                            showCheckDetails, { showCheckDetails = !showCheckDetails }) { confirmation = it }
                     }
                 }
             }
@@ -121,13 +141,39 @@ fun Training(vm: Journal, s: Screen) {
         title = { Text(if (stopping) tr("Завершить тренировку?", "End training?")
             else tr("Открыть подсказку?", "Open hint?")) },
         text = { Text(if (stopping) tr("Стенд будет удалён.", "The lab will be destroyed.")
-            else tr("Штраф ", "Penalty ") + confirmation?.str("penalty")) },
+            else tr("Подсказка №", "Hint #") + confirmation?.str("level") + tr(" · штраф ", " · penalty ") + confirmation?.str("penalty")) },
         confirmButton = { TextButton(enabled = !s.busy, onClick = {
             if (stopping) vm.change("end") else vm.change("hint", confirmation!!.getInt("level"))
             stopping = false
             confirmation = null
         }) { Text(tr("Подтвердить", "Confirm")) } },
         dismissButton = { TextButton(onClick = { stopping = false; confirmation = null }) { Text(tr("Отмена", "Cancel")) } })
+}
+
+@Composable
+internal fun CheckSummary(check: CheckSnapshot, expanded: Boolean, onToggle: (() -> Unit)? = null) {
+    Text(checkSummary(check))
+    if (check.passed == null) return
+    if (!check.passed && onToggle != null) TextButton(onClick = onToggle) { Text(if (expanded) tr("Скрыть", "Hide") else tr("Подробнее", "Details")) }
+    if (expanded || check.passed) Column(Modifier.fillMaxWidth()) {
+        check.criteria.forEach { row ->
+            val marker = when (row.change) {
+                CheckChange.FIXED -> tr("Исправлено", "Fixed")
+                CheckChange.REGRESSED -> tr("Снова не проходит", "Regressed")
+                CheckChange.SAME -> if (row.ok) tr("Выполняется", "Passing") else tr("Не выполнено", "Not passing")
+            }
+            Text(marker + " · " + row.message, color = if (row.ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+private fun checkSummary(check: CheckSnapshot) = when {
+    check.passed == null -> check.error?.takeIf(String::isNotBlank)?.let { tr("Ошибка: ", "Error: ") + it }
+        ?: tr("Проверка не завершилась", "Check failed")
+    check.compared && check.fixed + check.regressed == 0 -> "${check.criteria.count { it.ok }}/${check.criteria.size}" + tr(" · без изменений", " · unchanged")
+    check.compared -> "${check.criteria.count { it.ok }} " + tr("из", "of") + " ${check.criteria.size} · " +
+        tr("исправлено", "fixed") + " ${check.fixed} · " + tr("снова не проходит", "regressed") + " ${check.regressed}"
+    else -> "${check.criteria.count { it.ok }} " + tr("из", "of") + " ${check.criteria.size}"
 }
 
 @Composable
@@ -141,11 +187,12 @@ private fun Verdict(result: JSONObject?) {
 
 @Composable
 private fun TrainingPanel(panel: String, info: JSONObject, item: JSONObject, result: JSONObject?,
-                          api: Platform, id: String, s: Screen, hint: (JSONObject) -> Unit) {
+                          api: Platform, id: String, s: Screen, checkDetails: Boolean,
+                          toggleCheckDetails: () -> Unit, hint: (JSONObject) -> Unit) {
     if (panel == "graphs") Graphs(api, id, s.accountId)
     else Sheet {
         when (panel) {
-            "result" -> Verdict(result)
+            "result" -> s.checks?.let { CheckSummary(it, checkDetails, toggleCheckDetails) } ?: Verdict(result)
             "tips" -> {
                 val hints = info.list("hints")
                 hints.filter { it.optBoolean("opened") }.forEach { Reading(it.str("text")) }

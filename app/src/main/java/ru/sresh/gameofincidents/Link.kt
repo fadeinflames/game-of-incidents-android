@@ -19,7 +19,9 @@ class Link(private val api: Platform, private val id: String, private val scope:
            val display: (String) -> Unit, val status: (String) -> Unit) {
     private var socket: WebSocket? = null
     private var retry: Job? = null
-    private var generation = 0
+    @Volatile var generation = 0
+        private set
+    fun accepts(epoch: Int) = connected && !paused && generation == epoch
     private var failures = 0
     private var opened = 0L
     private var connected = false
