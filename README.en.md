@@ -18,6 +18,8 @@ Investigate incidents in live Linux or Kubernetes labs. Open a shell, test your 
 
 [Download 0.1.0-beta.1 APK](https://github.com/fadeinflames/game-of-incidents-android/releases/download/v0.1.0-beta.1/game-of-incidents.apk) · [SHA-256](https://github.com/fadeinflames/game-of-incidents-android/releases/download/v0.1.0-beta.1/game-of-incidents.apk.sha256) · [Release notes](https://github.com/fadeinflames/game-of-incidents-android/releases/tag/v0.1.0-beta.1)
 
+[![Add to Obtainium (beta)](https://img.shields.io/badge/Add_to_Obtainium-beta-304e76)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22ru.sresh.gameofincidents%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Ffadeinflames%2Fgame-of-incidents-android%22%2C%22author%22%3A%22fadeinflames%22%2C%22name%22%3A%22Game%20of%20Incidents%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%7D%22%7D) · [How to install with Obtainium](#updates)
+
 This is a prerelease for Android 8 and newer. Open the APK from Downloads and allow installation from that source if Android asks. You can revoke that permission afterwards. The app uses the project's long-term signing certificate. Pre-publication test builds have a different signer.
 
 **To build from source**, install JDK 17, Android SDK 36, Build Tools 35.0.0, Node.js and npm.
@@ -35,10 +37,12 @@ Confirm the official address `https://game.sresh.ru`, enter an HTTPS origin or s
 
 ## Updates
 
-In Obtainium, add `https://github.com/fadeinflames/game-of-incidents-android` as a GitHub source and enable prereleases. Select external updates in your GOI profile. The built-in checker only queries stable releases. There is no stable release yet. The F-Droid repository and catalog entry are unpublished.
+On your phone, tap **Add to Obtainium** above and confirm the import. Open Game of Incidents in Obtainium and pull down to refresh. You should see the release version and the Install button.
+
+To add it manually, paste `https://github.com/fadeinflames/game-of-incidents-android` into Add app. Under Release options, enable **Include prereleases** before tapping Add. If you already track this app, edit its settings and refresh instead. Only the beta is available, so leaving this option off hides the only release.
+
+Select external updates in your GOI profile. The built-in checker only queries stable releases. The F-Droid repository and catalog entry are unpublished.
 
 [![Release](https://img.shields.io/github/v/release/fadeinflames/game-of-incidents-android?include_prereleases)](https://github.com/fadeinflames/game-of-incidents-android/releases) [![Downloads](https://img.shields.io/github/downloads/fadeinflames/game-of-incidents-android/total)](https://github.com/fadeinflames/game-of-incidents-android/releases)
-
-[![Add to Obtainium](https://img.shields.io/badge/Add_to-Obtainium-304e76)](obtainium://add/https%3A%2F%2Fgithub.com%2Ffadeinflames%2Fgame-of-incidents-android)
 
 [Distribution](docs/distribution.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Apache 2.0](LICENSE)

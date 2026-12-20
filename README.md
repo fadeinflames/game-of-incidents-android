@@ -19,6 +19,8 @@
 
 [Скачать APK 0.1.0-beta.1](https://github.com/fadeinflames/game-of-incidents-android/releases/download/v0.1.0-beta.1/game-of-incidents.apk) · [SHA-256](https://github.com/fadeinflames/game-of-incidents-android/releases/download/v0.1.0-beta.1/game-of-incidents.apk.sha256) · [Описание выпуска](https://github.com/fadeinflames/game-of-incidents-android/releases/tag/v0.1.0-beta.1)
 
+[![Add to Obtainium (beta)](https://img.shields.io/badge/Add_to_Obtainium-beta-304e76)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22ru.sresh.gameofincidents%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Ffadeinflames%2Fgame-of-incidents-android%22%2C%22author%22%3A%22fadeinflames%22%2C%22name%22%3A%22Game%20of%20Incidents%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%7D%22%7D) · [Как установить через Obtainium](#обновления)
+
 Это предварительная версия для Android 8+. Выберите APK в загрузках и разрешите установку из этого источника, если Android запросит подтверждение. После установки можно снова запретить установку из этого источника. Приложение использует постоянный сертификат проекта. У тестовых сборок до публикации другая подпись.
 
 **Для сборки из исходников** нужны JDK 17, Android SDK 36, Build Tools 35.0.0, Node.js и npm.
@@ -36,10 +38,12 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## Обновления
 
-В Obtainium добавьте GitHub-репозиторий `https://github.com/fadeinflames/game-of-incidents-android` и включите предварительные выпуски. В профиле GOI выберите внешний менеджер обновлений. Встроенная проверка обращается к стабильному каналу. Стабильных выпусков пока нет, репозиторий F-Droid и заявка в каталог не опубликованы.
+На телефоне нажмите кнопку **Add to Obtainium** выше и подтвердите импорт. Откройте Game of Incidents в списке Obtainium и потяните экран вниз. Появятся версия и кнопка установки.
+
+Чтобы добавить вручную, вставьте `https://github.com/fadeinflames/game-of-incidents-android` в «Добавить приложение». В разделе «Параметры выпуска» включите **«Включать предварительные выпуски»** до нажатия «Добавить». Если источник уже есть, включите этот параметр в его настройках и обновите карточку. Пока опубликована только бета, без этой настройки Obtainium не найдёт выпуск.
+
+В профиле GOI выберите внешний менеджер обновлений. Встроенная проверка ищет только стабильные версии. Репозиторий F-Droid и заявка в каталог пока не опубликованы.
 
 [![Release](https://img.shields.io/github/v/release/fadeinflames/game-of-incidents-android?include_prereleases)](https://github.com/fadeinflames/game-of-incidents-android/releases) [![Downloads](https://img.shields.io/github/downloads/fadeinflames/game-of-incidents-android/total)](https://github.com/fadeinflames/game-of-incidents-android/releases)
-
-[![Add to Obtainium](https://img.shields.io/badge/Add_to-Obtainium-304e76)](obtainium://add/https%3A%2F%2Fgithub.com%2Ffadeinflames%2Fgame-of-incidents-android)
 
 [Установка и обновления](docs/distribution.md) · [Конфиденциальность](PRIVACY.md) · [Безопасность](SECURITY.md) · [Лицензия Apache-2.0](LICENSE)
