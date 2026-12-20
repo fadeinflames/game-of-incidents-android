@@ -1,0 +1,5 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="catalog" android:enabled="true" android:icon="@drawable/goi" android:shortcutShortLabel="@string/shortcut_catalog" android:shortcutLongLabel="@string/shortcut_catalog">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="ru.sresh.gameofincidents" android:targetClass="ru.sresh.gameofincidents.MainActivity" />
+    </shortcut>
+</shortcuts>

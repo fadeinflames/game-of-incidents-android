@@ -1,0 +1,31 @@
+Categories:
+  - Science & Education
+License: Apache-2.0
+WebSite: https://game.sresh.ru
+SourceCode: https://github.com/fadeinflames/game-of-incidents-android
+IssueTracker: https://github.com/fadeinflames/game-of-incidents-android/issues
+Changelog: https://github.com/fadeinflames/game-of-incidents-android/releases
+
+AutoName: Game of Incidents
+RepoType: git
+Repo: https://github.com/fadeinflames/game-of-incidents-android.git
+Binaries: https://github.com/fadeinflames/game-of-incidents-android/releases/download/v%v/game-of-incidents.apk
+
+Builds:
+  - versionName: '@STABLE_VERSION@'
+    versionCode: @VERSION_CODE@
+    commit: '@FULL_TAG_COMMIT@'
+    subdir: app
+    gradle:
+      - yes
+    sudo:
+      - apt-get update
+      - apt-get install -y nodejs npm
+    prebuild: cd ../terminal && npm ci --ignore-scripts --no-audit --no-fund
+
+AllowedAPKSigningKeys: '@LOWERCASE_APK_CERT_SHA256@'
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
+UpdateCheckData: 'version.properties|versionCode=(\d+)|.|versionName=([0-9.]+)'
+CurrentVersion: '@STABLE_VERSION@'
+CurrentVersionCode: @VERSION_CODE@

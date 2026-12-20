@@ -1,0 +1,6 @@
+Game of Incidents for Android
+Copyright 2026 Game of Incidents contributors
+
+AndroidX, Compose, Material 3, Kotlin, kotlinx.coroutines, OkHttp, Okio and ZXing Core use Apache-2.0 licenses. Transitive components retain their own notices. The app uses system fonts and the Game of Incidents project mark.
+
+xterm.js and @xterm/addon-fit are MIT licensed. Their original copyright and permission notices are bundled in the APK as assets/xterm-LICENSE and assets/fit-LICENSE. See terminal/package-lock.json for exact artifact integrity hashes.
