@@ -10,6 +10,8 @@
 
 <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="30%" alt="GOI"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="30%" alt="Nginx · 502"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="30%" alt="TTY">
 
+- Поиск по выводу, заметки и отдельные черновики для каждой вкладки. Сравнение соседних проверок по критериям.
+- На поддерживаемых серверах доступны короткие разминки по метрикам, коду, селекторам и SQL. Очередь повторения общая с веб-версией.
 - Каталог с поиском, фильтрами и избранным. Тренировка с руководством или самостоятельное расследование.
 - Три оболочки, Ctrl и Alt, редактор команд, подтверждение вставки, отдельная панель задания и Grafana на поддерживаемых серверах.
 - История, подсказки со штрафом, оценка и разбор. Русский и английский интерфейс. Текст заданий приходит с сервера.
@@ -17,7 +19,7 @@
 
 ## Установка
 
-[Скачать APK 0.1.0-beta.1](https://github.com/fadeinflames/game-of-incidents-android/releases/download/v0.1.0-beta.1/game-of-incidents.apk) · [SHA-256](https://github.com/fadeinflames/game-of-incidents-android/releases/download/v0.1.0-beta.1/game-of-incidents.apk.sha256) · [Описание выпуска](https://github.com/fadeinflames/game-of-incidents-android/releases/tag/v0.1.0-beta.1)
+[Скачать APK 0.1.0-beta.2](https://github.com/fadeinflames/game-of-incidents-android/releases/download/v0.1.0-beta.2/game-of-incidents.apk) · [SHA-256](https://github.com/fadeinflames/game-of-incidents-android/releases/download/v0.1.0-beta.2/game-of-incidents.apk.sha256) · [Описание выпуска](https://github.com/fadeinflames/game-of-incidents-android/releases/tag/v0.1.0-beta.2)
 
 [![Add to Obtainium (beta)](https://img.shields.io/badge/Add_to_Obtainium-beta-304e76)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22ru.sresh.gameofincidents%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Ffadeinflames%2Fgame-of-incidents-android%22%2C%22author%22%3A%22fadeinflames%22%2C%22name%22%3A%22Game%20of%20Incidents%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%7D%22%7D) · [Как установить через Obtainium](#обновления)
 

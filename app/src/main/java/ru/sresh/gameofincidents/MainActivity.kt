@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.buildAnnotatedString
@@ -74,11 +76,21 @@ private fun App(vm: Journal, s: Screen) {
         if (s.page != Page.SESSION) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (s.page !in listOf(Page.CATALOG, Page.SERVER)) TextButton(onClick = vm::back) { Text("‹ " + tr("Назад", "Back")) }
-                Text("!  GOI", fontFamily = FontFamily.Monospace, fontSize = 21.sp, fontWeight = FontWeight.Black,
-                    modifier = Modifier.weight(1f))
+                BoxWithConstraints(Modifier.weight(1f)) {
+                    val scale = LocalDensity.current.fontScale
+                    val mark = when {
+                        maxWidth >= 80.dp * scale -> "!  GOI"
+                        maxWidth >= 42.dp * scale -> "GOI"
+                        else -> null
+                    }
+                    if (mark != null) Text(mark, fontFamily = FontFamily.Monospace, fontSize = 21.sp,
+                        fontWeight = FontWeight.Black, maxLines = 1)
+                }
                 if (s.user.isNotEmpty()) {
                     TextButton(onClick = { vm.history() }, enabled = !s.busy) { Text(tr("История", "History")) }
-                    TextButton(onClick = vm::settings, enabled = !s.busy) { Text(s.user, maxLines = 1) }
+                    TextButton(onClick = vm::settings, enabled = !s.busy, modifier = Modifier.widthIn(max = 144.dp)) {
+                        Text(s.user, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
             if (s.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -95,6 +107,7 @@ private fun App(vm: Journal, s: Screen) {
             Page.HISTORY -> History(vm, s)
             Page.SESSION -> key(s.attempt!!.str("id")) { Training(vm, s) }
             Page.SETTINGS -> Settings(vm, s)
+            Page.WARMUP -> WarmupScreen(vm, s)
         }
     }
 }
@@ -197,8 +210,32 @@ private fun Catalog(vm: Journal, s: Screen, list: LazyListState, query: String, 
             Clock(a.str("expiresAt"), s.clockBase)
             Action(tr("Продолжить", "Continue"), !s.busy) { vm.resume(a.str("id")) }
         } }
+        if (s.warmupsAvailable) item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Label(tr("УЧЕБНЫЕ ДАННЫЕ · БЕЗ СТЕНДА", "TRAINING DATA · NO LAB"))
+                    var expanded by remember { mutableStateOf(false) }
+                    val repeat = s.warmupItems.firstOrNull { it.str("review").isNotBlank() }
+                    if (repeat != null) Action(tr("Повторить", "Review"), !s.busy) { vm.openWarmup(repeat.str("id"), true) }
+                    Action(tr("Разминка · 2–5 мин", "Warm-up · 2–5 min"), !s.busy) { vm.openWarmup() }
+                    TextButton(onClick = { expanded = !expanded }) {
+                        Text(if (expanded) tr("Скрыть темы", "Hide topics") else tr("Выбрать тему", "Choose topic"))
+                    }
+                    if (expanded) s.warmupItems.forEach { task ->
+                        TextButton(onClick = { vm.openWarmup(task.str("id")) }, enabled = !s.busy) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(task.str("skill"))
+                                Text(tr("Самостоятельно верно ", "Correct on first try ") + task.optInt("correct") +
+                                    tr(" · всего ответов ", " · total answers ") + task.optInt("answered"),
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         item {
-            Heading(tr("Журнал дежурного", "On-call journal"))
+            Heading(if (s.warmupsAvailable) tr("Инцидент · время по сценарию", "Incident · time varies by case") else tr("Журнал дежурного", "On-call journal"))
             val options = s.catalog.flatMap { it.list("options") }
             Label(tr("Решено ", "Solved ") + options.count { it.optJSONObject("progress")?.str("state") == "solved" } + " / " + options.size)
             Row(Modifier.horizontalScroll(rememberScrollState())) {
@@ -245,6 +282,23 @@ private fun Catalog(vm: Journal, s: Screen, list: LazyListState, query: String, 
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun WarmupScreen(vm: Journal, s: Screen) {
+    val question = s.warmupQuestion
+    Column(Modifier.fillMaxSize()) {
+        if (s.warmupPending != null && !s.busy) {
+            Text(tr("Ответ не подтверждён сервером. Повторить можно вручную тем же запросом.",
+                "The answer was not confirmed. You can manually retry the same request."), Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            Action(tr("Повторить отправку", "Retry submission"), !s.busy) { vm.retryWarmupAnswer() }
+        }
+        if (question != null) Warmup(question, s.warmupFeedback, s.busy || s.warmupPending != null,
+            onAnswer = vm::answerWarmup,
+            onNext = { vm.nextWarmup(question.str("id")) },
+            onCase = vm::detail)
+        else if (!s.busy) Text(tr("Задача недоступна на этом сервере.", "Warm-up is unavailable on this server."))
     }
 }
 

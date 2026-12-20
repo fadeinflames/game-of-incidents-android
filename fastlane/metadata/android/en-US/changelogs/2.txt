@@ -1,0 +1,1 @@
+Search live terminal output, pin observations and edit separate drafts for each shell. Compare consecutive checks even when the score stays the same. Customize the key row and switch between system, light, dark and AMOLED themes. Compatible servers now offer eight short exercises with a shared review queue.

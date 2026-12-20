@@ -95,7 +95,9 @@ class Platform(context: Context, val server: String) {
             if (delete) request.delete()
             else if (data != null) request.post(data.toString().toRequestBody("application/json".toMediaType()))
             client.newCall(request.build()).execute().use { response ->
-                val body = runCatching { JSONObject(response.body!!.string()) }.getOrElse { throw UnsupportedServer() }
+                val raw = response.body?.string().orEmpty()
+                if (response.code >= 500) throw IOException("Server returned ${response.code}")
+                val body = runCatching { JSONObject(raw) }.getOrElse { throw UnsupportedServer() }
                 val versioned = path.startsWith("/api/v1/")
                 if (versioned && body.optInt("version") != 1) throw UnsupportedServer()
                 if (!response.isSuccessful) {
@@ -116,4 +118,8 @@ class Platform(context: Context, val server: String) {
     }
     suspend fun session(id: String) = api("/api/sessions/" + segment(id))
     suspend fun materials(id: String) = api("/api/v1/sessions/" + segment(id) + "/materials")
+    suspend fun warmups() = api("/api/v1/warmups")
+    suspend fun warmupQuestion(id: String, variant: String) = api(
+        "/api/v1/warmups?id=" + android.net.Uri.encode(id) + "&variant=" + android.net.Uri.encode(variant))
+    suspend fun warmupAnswer(payload: JSONObject) = api("/api/v1/warmups", payload)
 }

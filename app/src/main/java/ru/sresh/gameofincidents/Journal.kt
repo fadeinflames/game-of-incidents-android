@@ -14,7 +14,7 @@ import java.util.Locale
 fun tr(ru: String, en: String) = if (Locale.getDefault().language == "ru") ru else en
 fun millis(date: String) = runCatching { Instant.parse(date).toEpochMilli() }.getOrNull()
 val finished = setOf("FINISHED", "KILLED", "EXPIRED", "FAILED")
-enum class Page { SERVER, LOGIN, CATALOG, DETAIL, HISTORY, SESSION, SETTINGS }
+enum class Page { SERVER, LOGIN, CATALOG, DETAIL, HISTORY, SESSION, SETTINGS, WARMUP }
 data class Screen(
     val page: Page = Page.SERVER, val server: String = "", val user: String = "", val accountId: String = "",
     val catalog: List<JSONObject> = emptyList(), val active: JSONObject? = null,
@@ -23,7 +23,10 @@ data class Screen(
     val busy: Boolean = false, val error: String = "", val synced: Boolean = false,
     val clockBase: Long = System.currentTimeMillis() - SystemClock.elapsedRealtime(),
     val stars: Set<String> = emptySet(), val theme: String = "system",
-    val checks: CheckSnapshot? = null
+    val checks: CheckSnapshot? = null,
+    val warmupsAvailable: Boolean = false, val warmupItems: List<JSONObject> = emptyList(),
+    val warmupQuestion: JSONObject? = null, val warmupFeedback: JSONObject? = null,
+    val warmupPending: JSONObject? = null
 )
 
 class Journal(application: Application) : AndroidViewModel(application) {
@@ -157,6 +160,18 @@ class Journal(application: Application) : AndroidViewModel(application) {
         screen = screen.copy(catalog = catalog.list("items"), clockBase = base(catalog), synced = true)
         val history = api.api("/api/v1/history")
         screen = screen.copy(history = history.list("items"), cursor = history.optJSONObject("page")?.str("nextCursor").orEmpty())
+        val warmupsEnabled = me.optJSONObject("capabilities")?.optInt("warmups") == 1
+        if (warmupsEnabled) {
+            try {
+                val warmups = api.warmups()
+                screen = screen.copy(warmupsAvailable = true, warmupItems = warmups.list("items"))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // This optional endpoint must never make the live incident catalogue unavailable.
+                screen = screen.copy(warmupsAvailable = false, warmupItems = emptyList())
+            }
+        } else screen = screen.copy(warmupsAvailable = false, warmupItems = emptyList())
         val link = pending
         pending = null
         if (link != null && screen.server == OFFICIAL) follow(link)
@@ -198,6 +213,74 @@ class Journal(application: Application) : AndroidViewModel(application) {
         screen = screen.copy(page = Page.DETAIL, detail = item)
     }
 
+    fun openWarmup(id: String? = null, repeat: Boolean = false) = act {
+        screen = screen.copy(warmupQuestion = null, warmupFeedback = null, warmupPending = null)
+        loadWarmup(id, repeat)
+    }
+
+    private suspend fun loadWarmup(id: String?, repeat: Boolean, variant: String? = null) {
+        val data = api.warmups()
+        val items = data.list("items")
+        screen = screen.copy(warmupsAvailable = true, warmupItems = items)
+        val item = when {
+            repeat -> items.firstOrNull { it.str("review").isNotBlank() }
+            id != null -> items.firstOrNull { it.str("id") == id }
+            else -> items.minByOrNull { it.optInt("answered") }
+        }
+        if (item == null) {
+            screen = screen.copy(page = Page.CATALOG, warmupQuestion = null, warmupFeedback = null,
+                error = tr("Сейчас нет доступных разминок.", "No warm-ups are available right now."))
+            return
+        }
+        val target = variant ?: item.str("variant")
+        val question = api.warmupQuestion(item.str("id"), target).getJSONObject("question")
+        require(question.str("id") == item.str("id") && question.str("variant") == target)
+        screen = screen.copy(page = Page.WARMUP, warmupQuestion = question, warmupFeedback = null,
+            warmupPending = null, error = "")
+    }
+
+    fun answerWarmup(selected: List<String>) {
+        if (screen.busy || screen.page != Page.WARMUP || screen.warmupFeedback != null) return
+        val question = screen.warmupQuestion ?: return
+        val pending = screen.warmupPending ?: obj(
+            "id" to question.str("id"), "variant" to question.str("variant"),
+            "step" to question.optInt("step"), "revision" to question.optInt("revision"),
+            "submissionId" to java.util.UUID.randomUUID().toString(), "selected" to org.json.JSONArray(selected)
+        )
+        screen = screen.copy(warmupPending = pending)
+        sendWarmupAnswer(pending)
+    }
+
+    fun retryWarmupAnswer() {
+        screen.warmupPending?.let(::sendWarmupAnswer)
+    }
+
+    private fun sendWarmupAnswer(payload: JSONObject) = act {
+        try {
+            val response = api.warmupAnswer(payload)
+            val feedback = response.getJSONObject("feedback")
+            screen = screen.copy(warmupFeedback = feedback, warmupPending = null, error = "")
+            try { screen = screen.copy(warmupItems = api.warmups().list("items")) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { }
+        } catch (e: HttpFailure) {
+            if (e.status == 409) {
+                val question = screen.warmupQuestion ?: throw e
+                loadWarmup(question.str("id"), false)
+                screen = screen.copy(error = tr("Задача обновилась. Проверьте новый вариант перед ответом.",
+                    "The task changed. Review the updated variant before answering."))
+                return@act
+            }
+            if (e.status in 400..499) screen = screen.copy(warmupPending = null)
+            throw e
+        }
+    }
+
+    fun nextWarmup(id: String) = act {
+        val other = if (screen.warmupQuestion?.str("variant") == "a") "b" else "a"
+        loadWarmup(id, false, other)
+    }
+
     fun start(id: String) = act {
         val existing = api.me().optJSONObject("activeSession")
         val created = existing ?: try { api.api("/api/sessions", obj("scenarioId" to id)) }
@@ -227,6 +310,8 @@ class Journal(application: Application) : AndroidViewModel(application) {
         when (screen.page) {
             Page.SERVER, Page.CATALOG -> Unit
             Page.LOGIN -> servers()
+            Page.WARMUP -> screen = screen.copy(page = Page.CATALOG, warmupQuestion = null,
+                warmupFeedback = null, warmupPending = null)
             Page.SESSION -> if (previous == Page.HISTORY) {
                 screen = screen.copy(page = Page.HISTORY, attempt = null, materials = null, checks = null)
                 history()

@@ -10,13 +10,15 @@ Investigate incidents in live Linux or Kubernetes labs. Open a shell, test your 
 
 <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="30%" alt="GOI"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="30%" alt="Nginx · 502"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="30%" alt="TTY">
 
+- Search terminal output, pin observations, edit drafts per tab and compare criteria across consecutive checks.
+- On compatible servers, practice metrics, code, selectors and SQL in short warm-ups. Review mistakes in the app or the browser.
 - Filter the catalog by available time, technology and progress. Save favorites and choose guided or independent practice.
 - Three shells, Ctrl and Alt modifiers, a command editor and paste review. View Grafana on supported installations.
 - English and Russian UI, with materials in the language supplied by the server. System, light, dark and AMOLED themes. Google Play Services are optional.
 
 ## Install
 
-[Download 0.1.0-beta.1 APK](https://github.com/fadeinflames/game-of-incidents-android/releases/download/v0.1.0-beta.1/game-of-incidents.apk) · [SHA-256](https://github.com/fadeinflames/game-of-incidents-android/releases/download/v0.1.0-beta.1/game-of-incidents.apk.sha256) · [Release notes](https://github.com/fadeinflames/game-of-incidents-android/releases/tag/v0.1.0-beta.1)
+[Download 0.1.0-beta.2 APK](https://github.com/fadeinflames/game-of-incidents-android/releases/download/v0.1.0-beta.2/game-of-incidents.apk) · [SHA-256](https://github.com/fadeinflames/game-of-incidents-android/releases/download/v0.1.0-beta.2/game-of-incidents.apk.sha256) · [Release notes](https://github.com/fadeinflames/game-of-incidents-android/releases/tag/v0.1.0-beta.2)
 
 [![Add to Obtainium (beta)](https://img.shields.io/badge/Add_to_Obtainium-beta-304e76)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22ru.sresh.gameofincidents%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Ffadeinflames%2Fgame-of-incidents-android%22%2C%22author%22%3A%22fadeinflames%22%2C%22name%22%3A%22Game%20of%20Incidents%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%7D%22%7D) · [How to install with Obtainium](#updates)
 
