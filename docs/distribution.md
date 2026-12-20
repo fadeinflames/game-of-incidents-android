@@ -1,6 +1,6 @@
 # Update channels
 
-Only local builds exist. Confirm package ownership before publishing. The planned repository is https://github.com/fadeinflames/game-of-incidents-android. Use one universal APK and one developer certificate across official releases and the project F-Droid repository.
+The [first public beta](https://github.com/fadeinflames/game-of-incidents-android/releases/tag/v0.1.0-beta.1) is distributed as a GitHub prerelease. The Android package is `ru.sresh.gameofincidents`. The SHA-256 fingerprint of the developer signing certificate is `2be46d7f43744345d793859fa58166fa06dd8d4a2b6e4f1132c74e18333ad917`. Check the signer with `apksigner verify --print-certs game-of-incidents.apk`. The APK checksum is specific to each release. Use one universal APK and one developer certificate across official releases and the project F-Droid repository.
 
 **Obtainium.** Paste that repository URL in Add App and select GitHub. Leave the stable source on the default release filter. To follow beta/RC, edit the source to include prereleases. Do not register two sources for the same installation. Choose external manager in the GOI profile to avoid duplicate checks. The README uses the URL-encoded [Obtainium add scheme](https://github.com/ImranR98/Obtainium/blob/main/docs/DEVELOPER_GUIDE.md). On an API 36 emulator, Obtainium 1.7.6 opened Add app with the exact repository and detected GitHub. Include prereleases was off by default. Confirm the package, single APK and signer after publication, then test a stable update and a prerelease.
 

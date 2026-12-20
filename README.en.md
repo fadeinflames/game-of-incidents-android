@@ -14,26 +14,30 @@ Investigate incidents in live Linux or Kubernetes labs. Open a shell, test your 
 - Three shells, Ctrl and Alt modifiers, a command editor and paste review. View Grafana on supported installations.
 - English and Russian UI, with materials in the language supplied by the server. System, light, dark and AMOLED themes. Google Play Services are optional.
 
-## Install from source
+## Install
 
-There is no public release yet. Install JDK 17, Android SDK 36, Build Tools 35.0.0, Node.js and npm.
+[Download 0.1.0-beta.1 APK](https://github.com/fadeinflames/game-of-incidents-android/releases/download/v0.1.0-beta.1/game-of-incidents.apk) · [SHA-256](https://github.com/fadeinflames/game-of-incidents-android/releases/download/v0.1.0-beta.1/game-of-incidents.apk.sha256) · [Release notes](https://github.com/fadeinflames/game-of-incidents-android/releases/tag/v0.1.0-beta.1)
+
+This is a prerelease for Android 8 and newer. Open the APK from Downloads and allow installation from that source if Android asks. You can revoke that permission afterwards. The app uses the project's long-term signing certificate. Pre-publication test builds have a different signer.
+
+**To build from source**, install JDK 17, Android SDK 36, Build Tools 35.0.0, Node.js and npm.
 
 ```sh
 ./gradlew clean lintDebug testDebugUnitTest assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Use `gradlew.bat` on Windows. See the [build guide](docs/build.md). On iPhone or iPad, open `/install` on your updated server in Safari. See Apple's instructions for [iPhone](https://support.apple.com/guide/iphone/iphea86e5236/ios) and [iPad](https://support.apple.com/guide/ipad/ipad8f1f7a29/ipados).
+Use `gradlew.bat` on Windows. See the [build guide](docs/build.md). On iPhone or iPad, open the [installation guide](https://game.sresh.ru/install) or `/install` on your updated server in Safari. See Apple's instructions for [iPhone](https://support.apple.com/guide/iphone/iphea86e5236/ios) and [iPad](https://support.apple.com/guide/ipad/ipad8f1f7a29/ipados).
 
 ## Connect
 
 Confirm the official address `https://game.sresh.ru`, enter an HTTPS origin or select a QR image containing that origin. The server must support [API v1](docs/api-self-hosted.md). Older deployments may require an upgrade. Change servers in your profile. The lab timer keeps running when the phone is locked.
 
-## Planned distribution
+## Updates
 
-The following targets are for the first authorized release. Add `https://github.com/fadeinflames/game-of-incidents-android` to Obtainium as a GitHub source. Use its prerelease setting to opt into beta releases. Stable releases will provide a single universal APK. The F-Droid repository and catalog entry are unpublished.
+In Obtainium, add `https://github.com/fadeinflames/game-of-incidents-android` as a GitHub source and enable prereleases. Select external updates in your GOI profile. The built-in checker only queries stable releases. There is no stable release yet. The F-Droid repository and catalog entry are unpublished.
 
-[![Release](https://img.shields.io/github/v/release/fadeinflames/game-of-incidents-android)](https://github.com/fadeinflames/game-of-incidents-android/releases/latest) [![Downloads](https://img.shields.io/github/downloads/fadeinflames/game-of-incidents-android/total)](https://github.com/fadeinflames/game-of-incidents-android/releases)
+[![Release](https://img.shields.io/github/v/release/fadeinflames/game-of-incidents-android?include_prereleases)](https://github.com/fadeinflames/game-of-incidents-android/releases) [![Downloads](https://img.shields.io/github/downloads/fadeinflames/game-of-incidents-android/total)](https://github.com/fadeinflames/game-of-incidents-android/releases)
 
 [![Add to Obtainium](https://img.shields.io/badge/Add_to-Obtainium-304e76)](obtainium://add/https%3A%2F%2Fgithub.com%2Ffadeinflames%2Fgame-of-incidents-android)
 
