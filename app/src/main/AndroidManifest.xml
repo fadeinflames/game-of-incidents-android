@@ -12,11 +12,11 @@
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="https" android:host="game.sresh.ru" android:pathPrefix="/scenarios/"/>
+                <data android:scheme="https" android:host="game.fadeinflames.xyz" android:pathPrefix="/scenarios/"/>
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="https" android:host="game.sresh.ru" android:pathPrefix="/sessions/"/>
+                <data android:scheme="https" android:host="game.fadeinflames.xyz" android:pathPrefix="/sessions/"/>
             </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/app_shortcuts"/>
         </activity>

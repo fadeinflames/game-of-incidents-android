@@ -19,6 +19,7 @@ data class Screen(
     val page: Page = Page.SERVER, val server: String = "", val user: String = "", val accountId: String = "",
     val catalog: List<JSONObject> = emptyList(), val active: JSONObject? = null,
     val history: List<JSONObject> = emptyList(), val cursor: String = "",
+    val historyQuery: String = "", val historyOutcome: String = "",
     val detail: JSONObject? = null, val attempt: JSONObject? = null, val materials: JSONObject? = null,
     val busy: Boolean = false, val error: String = "", val synced: Boolean = false,
     val clockBase: Long = System.currentTimeMillis() - SystemClock.elapsedRealtime(),
@@ -29,8 +30,14 @@ data class Screen(
     val warmupPending: JSONObject? = null
 )
 
-class Journal(application: Application) : AndroidViewModel(application) {
-    val prefs = application.getSharedPreferences("journal", 0)
+class Journal internal constructor(
+    application: Application,
+    val prefs: android.content.SharedPreferences,
+    private val connect: (String) -> Platform
+) : AndroidViewModel(application) {
+    constructor(application: Application) : this(application, application.getSharedPreferences("journal", 0),
+        { server -> Platform(application, server) })
+
     private val current = MutableStateFlow(Screen(theme = prefs.getString("theme", null) ?: "system"))
     val flow = current.asStateFlow()
     private var screen: Screen
@@ -44,7 +51,20 @@ class Journal(application: Application) : AndroidViewModel(application) {
     private var pending: Uri? = null
     private val starKey get() = "favorites:" + screen.server + ":" + screen.accountId
 
-    init { prefs.getString("server", null)?.let { choose(it) } }
+    init {
+        val savedServer = prefs.getString("server", null)
+        val selectedServer = migrateSavedServer(savedServer)
+        if (savedServer == LEGACY_OFFICIAL) {
+            clearLocalForServer(savedServer)
+        }
+        val savedServers = prefs.getStringSet("servers", emptySet()).orEmpty().toSet()
+        val updatedServers = migratedServerList(savedServers)
+        if (selectedServer != savedServer || updatedServers != savedServers) {
+            prefs.edit().putString("server", selectedServer).putStringSet("servers", updatedServers).apply()
+        }
+        if (savedServer == LEGACY_OFFICIAL || LEGACY_OFFICIAL in savedServers) Vault(application, LEGACY_OFFICIAL).erase()
+        prefs.getString("server", null)?.let { choose(it) }
+    }
 
     fun theme(value: String) {
         prefs.edit().putString("theme", value).apply()
@@ -93,6 +113,10 @@ class Journal(application: Application) : AndroidViewModel(application) {
         getApplication<Application>().getSystemService(android.app.NotificationManager::class.java).cancelAll()
     }
 
+    private fun clearLocalForServer(server: String) {
+        if (prefs.getString("lastAccount", null)?.startsWith(server + "|") == true) clearLocal()
+    }
+
     fun offlineBrief(): JSONObject? {
         val account = prefs.getString("lastAccount", null) ?: return null
         if (!account.startsWith(screen.server + "|") || api.vault.read() == null) return null
@@ -110,13 +134,13 @@ class Journal(application: Application) : AndroidViewModel(application) {
 
     fun choose(raw: String) {
         if (screen.busy) return
-        val url = runCatching { origin(raw) }.getOrNull()
+        val url = runCatching { migrateSavedServer(origin(raw)) }.getOrNull()
         if (url == null) {
             screen = screen.copy(error = tr("Нужен адрес HTTPS без пути", "Enter an HTTPS origin without a path"))
             return
         }
         if (url != OFFICIAL) pending = null
-        api = Platform(getApplication(), url)
+        api = connect(url)
         screen = Screen(server = url, theme = screen.theme)
         act {
             val info = try { api.me() } catch (e: HttpFailure) {
@@ -159,7 +183,7 @@ class Journal(application: Application) : AndroidViewModel(application) {
         val catalog = api.api("/api/v1/scenarios")
         screen = screen.copy(catalog = catalog.list("items"), clockBase = base(catalog), synced = true)
         val history = api.api("/api/v1/history")
-        screen = screen.copy(history = history.list("items"), cursor = history.optJSONObject("page")?.str("nextCursor").orEmpty())
+        screen = screen.copy(historyQuery = "", historyOutcome = "", history = history.list("items"), cursor = history.optJSONObject("page")?.str("nextCursor").orEmpty())
         val warmupsEnabled = me.optJSONObject("capabilities")?.optInt("warmups") == 1
         if (warmupsEnabled) {
             try {
@@ -178,8 +202,7 @@ class Journal(application: Application) : AndroidViewModel(application) {
     }
 
     fun openLink(uri: Uri) {
-        if (uri.scheme != "https" || uri.encodedAuthority != "game.sresh.ru" || uri.pathSegments.size != 2) return
-        if (uri.pathSegments[0] !in listOf("scenarios", "sessions") || runCatching { segment(uri.pathSegments[1]) }.isFailure) return
+        if (!isOfficialContentLink(uri.toString())) return
         if (screen.server != OFFICIAL || screen.user.isEmpty() || screen.busy) {
             if (screen.server.isEmpty() || screen.server == OFFICIAL) pending = uri
             return
@@ -203,7 +226,7 @@ class Journal(application: Application) : AndroidViewModel(application) {
         val path = "/api/v1/history?q=" + Uri.encode(query) + "&outcome=" + Uri.encode(outcome) +
             if (more) "&cursor=" + Uri.encode(screen.cursor) else ""
         val data = api.api(path)
-        screen = screen.copy(page = Page.HISTORY, history = (if (more) screen.history else emptyList()) + data.list("items"),
+        screen = screen.copy(page = Page.HISTORY, historyQuery = query, historyOutcome = outcome, history = (if (more) screen.history else emptyList()) + data.list("items"),
             cursor = data.optJSONObject("page")?.str("nextCursor").orEmpty())
     }
 
@@ -314,7 +337,7 @@ class Journal(application: Application) : AndroidViewModel(application) {
                 warmupFeedback = null, warmupPending = null)
             Page.SESSION -> if (previous == Page.HISTORY) {
                 screen = screen.copy(page = Page.HISTORY, attempt = null, materials = null, checks = null)
-                history()
+                history(screen.historyQuery, screen.historyOutcome)
             } else home()
             else -> home()
         }

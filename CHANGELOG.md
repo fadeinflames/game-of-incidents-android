@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0-beta.3
+
+- The official server has moved to [game.fadeinflames.xyz](https://game.fadeinflames.xyz). Sign in again after the automatic switch. Saved self-hosted addresses stay unchanged.
+- Navigate between the catalog, history and profile from the bottom bar. Search, filter and choose a practice mode before starting a lab. Returning from a brief keeps the current search.
+- Switch to focus mode to give the terminal more room. The timer, grading action and terminal tabs remain visible. Fixed a rendering issue that could hide the controls when switching tabs.
+- Refreshed the connection screen, incident briefs, warm-ups and themes. The profile now groups update preferences in an expandable section.
+
+Tested on an Android 16 emulator. Opening web links automatically still requires domain verification on the server.
+
 ## 0.1.0-beta.2
 
 - Read past output while the terminal keeps receiving logs. Search, pin up to three observations and return to the newest lines.

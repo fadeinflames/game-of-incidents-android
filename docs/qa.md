@@ -1,4 +1,20 @@
-# Local test report · 2026-12-20
+# Local test reports
+
+## Interface and server migration · 2026-12-23
+
+Local debug build on an isolated Android 16 emulator during development of 0.1.0-beta.3.
+
+| Check | Result and boundary |
+| --- | --- |
+| Build | Clean debug build, 12 JVM tests passed, Android Lint reported 0 errors and 42 warnings. Wrapper checksums and dependency pins passed. |
+| Interface | All 16 instrumentation tests passed at 360 dp in Russian and 390 dp in English with 115% font scale. The [screenshots](../README.en.md) use the emulator, with synthetic catalog and brief data. |
+| Terminal | Switched between two local WebViews, focus mode and the brief. The test samples the rendered Check button to catch WebView overlap. The test server denies terminal tickets, so this covers layout and tab state only. |
+| Official host | The app reached the login form over HTTPS. The unauthenticated API returned a version 1 response with HTTP 401. The install page returned 200. No credentials were submitted. |
+| Links | Package-targeted Android intents for scenarios and sessions reached the debug app. The new host returned HTTP 404 for `/.well-known/assetlinks.json`. [Domain verification](distribution.md) remains pending. |
+
+This run did not cover a physical device, a signed upgrade, a live shell or grading. The live lab results below apply to the earlier build.
+
+## Local test report · 2026-12-20
 
 Build target 36, minimum 26, JDK 17, Gradle 8.13, Kotlin 2.2.21 and Build Tools 35.0.0. Run the commands in [build.md](build.md), [release.md](release.md) and [the reproducibility checklist](../fdroiddata/README.md).
 

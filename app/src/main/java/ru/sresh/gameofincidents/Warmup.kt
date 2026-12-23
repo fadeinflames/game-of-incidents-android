@@ -89,13 +89,18 @@ fun Warmup(question: JSONObject, feedback: JSONObject?, busy: Boolean,
     val scroll = rememberScrollState()
     LaunchedEffect(id) { scroll.scrollTo(0) }
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Label(tr("УЧЕБНЫЕ ДАННЫЕ · БЕЗ СТЕНДА", "TRAINING DATA · NO LAB"))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Label(question.str("skill"))
-            Spacer(Modifier.weight(1f))
-            Text("${question.optInt("minutes")} ${tr("мин", "min")}", style = MaterialTheme.typography.labelMedium)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            IconTile(Mark.Bolt, MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+            Column(Modifier.weight(1f)) {
+                Label(question.str("skill"))
+                Text(tr("Учебные данные · без стенда", "Training data · no lab"),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Meta(Mark.Clock, "${question.optInt("minutes")} ${tr("мин", "min")}")
         }
+        Spacer(Modifier.height(16.dp))
         Heading(question.str("title"))
+        Spacer(Modifier.height(8.dp))
         Text(question.str("prompt"), style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.height(12.dp))
         if (lines.isNotEmpty()) Surface(
@@ -134,11 +139,11 @@ fun Warmup(question: JSONObject, feedback: JSONObject?, busy: Boolean,
         when (type) {
             "pair" -> groups.take(2).forEachIndexed { groupIndex, group ->
                 Text(group.label, style = MaterialTheme.typography.titleSmall)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     group.options.forEach { option ->
                         val key = "$groupIndex:${option.id}"
                         WarmupChoice(option.label, key in selected, reviewed || busy,
-                            compact = true, modifier = Modifier.weight(1f)) {
+                            compact = true, modifier = Modifier.widthIn(min = 60.dp)) {
                             selected = toggleWarmupOption("pair", selected, option.id, groupIndex)
                         }
                     }
@@ -202,20 +207,20 @@ fun Warmup(question: JSONObject, feedback: JSONObject?, busy: Boolean,
 }
 
 @Composable
-private fun WarmupChoice(label: String, checked: Boolean, disabled: Boolean, compact: Boolean = false, multiple: Boolean = false,
-                         modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun WarmupChoice(label: String, checked: Boolean, disabled: Boolean, modifier: Modifier = Modifier,
+                         compact: Boolean = false, multiple: Boolean = false, onClick: () -> Unit) {
     val border = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
         border = BorderStroke(if (checked) 2.dp else 1.dp, border),
-        modifier = modifier.fillMaxWidth().padding(vertical = 3.dp).clickable(enabled = !disabled, onClick = onClick)
+        modifier = (if (compact) modifier else modifier.fillMaxWidth()).padding(vertical = 3.dp).heightIn(min = 48.dp).clickable(enabled = !disabled, onClick = onClick)
             .semantics { contentDescription = label; selected = checked }) {
         Row(Modifier.padding(horizontal = if (compact) 4.dp else 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (compact) Arrangement.Center else Arrangement.Start) {
             if (multiple) Checkbox(checked, onCheckedChange = null, enabled = !disabled)
             else if (!compact) RadioButton(selected = checked, onClick = null, enabled = !disabled)
-            Text(label, Modifier.padding(start = if (compact) 0.dp else 8.dp), maxLines = 1)
+            Text(label, Modifier.padding(start = if (compact) 0.dp else 8.dp))
         }
     }
 }

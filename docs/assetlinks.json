@@ -1,0 +1,10 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "ru.sresh.gameofincidents",
+    "sha256_cert_fingerprints": [
+      "2B:E4:6D:7F:43:74:43:45:D7:93:85:9F:A5:81:66:FA:06:DD:8D:4A:2B:6E:4F:11:32:C7:4E:18:33:3A:D9:17"
+    ]
+  }
+}]

@@ -12,4 +12,6 @@ Only the terminal renderer uses the local origin `terminal.invalid`. The app ser
 
 Grafana requires a separate AndroidX WebKit profile per server and account. The profile only receives the current attempt’s path-scoped HttpOnly cookie. Navigation stays under the attempt prefix and storage is cleared on close. If the device lacks multi-profile support, update System WebView.
 
-The journal uses a paper palette, monospaced technical data and one primary action. The terminal accessory row follows the extra-key convention used by Termux. Compact list/detail navigation, a restrained type scale and readable time labels keep working space available on small displays. System text scaling applies to Compose. Terminal size is separately adjustable. Test with TalkBack before release.
+The bottom bar links the catalog, history and profile. Filters and mode selection open in bottom sheets. The catalog retains the query, filters and list position when a user returns from a brief. Opening a brief never starts a lab.
+
+The session has its own controls. Focus mode hides the task panels while keeping the timer, grading action and terminal tabs available. The terminal menu contains search, draft and observation tools. System text scaling applies to Compose. Terminal font size is separately adjustable. Test with TalkBack before release.

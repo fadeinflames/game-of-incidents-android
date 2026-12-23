@@ -21,7 +21,18 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-const val OFFICIAL = "https://game.sresh.ru"
+const val OFFICIAL = "https://game.fadeinflames.xyz"
+const val LEGACY_OFFICIAL = "https://game.sresh.ru"
+fun migrateSavedServer(server: String?): String? = if (server == LEGACY_OFFICIAL) OFFICIAL else server
+fun migratedServerList(servers: Set<String>): Set<String> =
+    servers.mapTo(mutableSetOf()) { if (it == LEGACY_OFFICIAL) OFFICIAL else it }
+
+private val contentPath = Regex("/(scenarios|sessions)/[a-zA-Z0-9_-]+")
+fun isOfficialContentLink(link: String): Boolean {
+    val url = link.substringBefore('#').substringBefore('?')
+    return url.startsWith(OFFICIAL) && contentPath.matches(url.removePrefix(OFFICIAL))
+}
+
 fun origin(raw: String): String {
     val input = raw.trim()
     require(input.matches(Regex("https://[^/?#@\\\\\\s]+/?")))
@@ -79,12 +90,11 @@ fun JSONObject.list(key: String): List<JSONObject> {
     return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
 }
 
-class Platform(context: Context, val server: String) {
-    val vault = Vault(context, server)
-    val client = OkHttpClient.Builder()
+class Platform(context: Context, val server: String, val client: OkHttpClient = OkHttpClient.Builder()
         .followRedirects(false).followSslRedirects(false)
         .retryOnConnectionFailure(false).pingInterval(20, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS).build()
+        .readTimeout(90, TimeUnit.SECONDS).build()) {
+    val vault = Vault(context, server)
 
     suspend fun api(path: String, data: JSONObject? = null, delete: Boolean = false): JSONObject =
         withContext(Dispatchers.IO) {

@@ -7,6 +7,13 @@ import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -53,14 +60,22 @@ const val PROJECT = "fadeinflames/game-of-incidents-android"
 internal fun Appearance(selected: String, onChange: (String) -> Unit) {
     val modes = listOf("system" to tr("Система", "System"), "light" to tr("Светлая", "Light"),
         "dark" to tr("Тёмная", "Dark"), "AMOLED" to "AMOLED")
-    Column {
-        Label(tr("Тема", "Appearance"))
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(tr("Тема", "Appearance"), style = MaterialTheme.typography.titleMedium)
         modes.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { (key, title) ->
-                    FilterChip(selected == key, { onChange(key) }, { Text(title) },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        leadingIcon = if (selected == key) ({ Text("✓") }) else null)
+                    val chosen = selected == key
+                    val colors = MaterialTheme.colorScheme
+                    Surface(Modifier.weight(1f).selectable(chosen, role = Role.RadioButton) { onChange(key) },
+                        shape = ControlShape, color = if (chosen) colors.primaryContainer else colors.surfaceContainerLow,
+                        border = BorderStroke(1.dp, if (chosen) colors.primary else colors.outlineVariant)) {
+                        Row(Modifier.heightIn(min = 50.dp).padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                            if (chosen) Glyph(Mark.Check, 18.dp, colors.primary)
+                        }
+                    }
                 }
             }
         }
@@ -69,38 +84,77 @@ internal fun Appearance(selected: String, onChange: (String) -> Unit) {
 
 @Composable
 fun Settings(vm: Journal, s: Screen) = Sheet {
-    val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     val prefs = vm.prefs
-    Heading(s.user)
-    Label(s.server)
+    Text(tr("Профиль", "Profile"), style = MaterialTheme.typography.headlineMedium)
+    Surface(shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            IconTile(Mark.Profile)
+            Column(Modifier.weight(1f)) {
+                Text(s.user, style = MaterialTheme.typography.titleLarge)
+                Subtle(s.server)
+            }
+        }
+    }
     Appearance(s.theme, vm::theme)
     var alerts by remember { mutableStateOf(prefs.getBoolean("attemptAlerts", false)) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         alerts = granted
         prefs.edit().putBoolean("attemptAlerts", granted).apply()
     }
-    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        Text(tr("Локальные уведомления о готовности стенда и скором завершении", "Local ready and ending-soon alerts"), Modifier.weight(1f))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(tr("Уведомления", "Notifications"), style = MaterialTheme.typography.titleMedium)
+            Subtle(tr("Когда стенд готов и за 5 минут до конца", "When ready and 5 min before the end"))
+        }
         Switch(checked = alerts, onCheckedChange = { enabled ->
             if (enabled && android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                 notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
             else { alerts = enabled; prefs.edit().putBoolean("attemptAlerts", enabled).apply() }
         })
     }
-    Action(tr("Сменить сервер", "Switch server"), !s.busy) { vm.servers() }
-    OutlinedButton(onClick = vm::logout, enabled = !s.busy) { Text(tr("Выйти", "Sign out")) }
-    Heading(tr("Обновления", "Updates"))
-    Label("v" + BuildConfig.VERSION_NAME + " · " + BuildConfig.VERSION_CODE)
+    HorizontalDivider()
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }.heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(tr("Обновления", "Updates"), style = MaterialTheme.typography.titleMedium)
+            Subtle("v" + BuildConfig.VERSION_NAME + " · " + BuildConfig.VERSION_CODE)
+        }
+        Glyph(if (expanded) Mark.Down else Mark.Right)
+    }
+    if (expanded) UpdateSettings(vm)
+    HorizontalDivider()
+    OutlinedButton(onClick = vm::servers, enabled = !s.busy, shape = ControlShape,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text(tr("Сменить сервер", "Switch server")) }
+    TextButton(onClick = vm::logout, enabled = !s.busy, modifier = Modifier.fillMaxWidth()) {
+        Text(tr("Выйти", "Sign out"), color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun UpdateSettings(vm: Journal) {
+    val scope = rememberCoroutineScope()
+    val prefs = vm.prefs
+    val ctx = LocalContext.current
     var mode by remember { mutableStateOf(prefs.getString("mode", "manual")) }
     var available by remember { mutableStateOf(prefs.getString("release", "").orEmpty()) }
     var checked by remember { mutableLongStateOf(prefs.getLong("checked", 0)) }
     var notes by remember { mutableStateOf(prefs.getString("notes", "").orEmpty()) }
     var loading by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf(false) }
-    listOf("github" to "GitHub Releases", "manager" to "Obtainium / F-Droid",
-        "manual" to tr("Вручную", "Manual"), "off" to tr("Отключено", "Off")).forEach { (key, title) ->
-        FilterChip(key == mode, { mode = key; prefs.edit().putString("mode", key).apply() }, { Text(title) })
+    Column(Modifier.selectableGroup()) {
+        listOf("github" to "GitHub Releases", "manager" to "Obtainium / F-Droid",
+            "manual" to tr("Вручную", "Manual"), "off" to tr("Отключено", "Off")).forEach { (key, title) ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(key == mode, role = Role.RadioButton) {
+                mode = key
+                prefs.edit().putString("mode", key).apply()
+            }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                RadioButton(key == mode, onClick = null)
+                Text(title)
+            }
+        }
     }
     if (mode == "github" || mode == "manual") {
         Text(tr("Стабильный канал. Запрос к GitHub только по нажатию.", "Stable channel. GitHub is contacted only on demand."))
@@ -130,7 +184,8 @@ fun Settings(vm: Journal, s: Screen) = Sheet {
                         prefs.edit().putString("etag", result.third).putString("release", available).putString("notes", notes).apply()
                     }
                     prefs.edit().putLong("checked", checked).apply()
-                } catch (_: Exception) { failure = true }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { failure = true }
                 finally { loading = false }
             }
         }

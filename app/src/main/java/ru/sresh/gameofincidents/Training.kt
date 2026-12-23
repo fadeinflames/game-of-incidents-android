@@ -17,6 +17,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -34,10 +41,10 @@ fun Training(vm: Journal, s: Screen) {
     val status = session.str("status")
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle, id) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.watch() } }
-    var panel by remember(id) { mutableStateOf("TTY") }
+    var panel by rememberSaveable(id) { mutableStateOf("TTY") }
     var confirmation by remember { mutableStateOf<JSONObject?>(null) }
     var stopping by remember { mutableStateOf(false) }
-    var workMode by remember(id) { mutableStateOf(true) }
+    var focusMode by rememberSaveable(id) { mutableStateOf(false) }
     var showCheckDetails by remember(id) { mutableStateOf(false) }
     val result = session.optJSONObject("result")
     val done = status in finished
@@ -45,15 +52,10 @@ fun Training(vm: Journal, s: Screen) {
     val grafana = info.str("grafanaPath") == "/grafana/$id/"
     if (!ready) {
         Sheet {
-            TextButton(onClick = vm::back) { Text("‹ " + tr("Назад", "Back")) }
+            Tool(Mark.Back, tr("Назад", "Back"), !s.busy, vm::back)
             Heading(item.str("title"))
-            Label(when (status) {
-                "FINISHED" -> tr("Решено", "Solved")
-                "KILLED" -> tr("Остановлено", "Stopped")
-                "FAILED" -> tr("Сбой запуска", "Startup failed")
-                "EXPIRED" -> tr("Время истекло", "Expired")
-                else -> listOf(status, session.str("startupPhase")).filter { it.isNotBlank() }.joinToString(" · ")
-            })
+            Label(listOf(statusText(status), if (done) "" else session.str("startupPhase"))
+                .filter { it.isNotBlank() }.joinToString(" · "))
             session.str("lastError").takeIf { it.isNotBlank() }?.let { Text(it) }
             if (!done) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -74,47 +76,15 @@ fun Training(vm: Journal, s: Screen) {
             Materials(item)
         }
     } else BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 820.dp
+        val wide = maxWidth >= 820.dp && !focusMode
         var fraction by remember { mutableFloatStateOf(0.39f) }
         val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
         Column {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (!workMode) TextButton(onClick = vm::back, contentPadding = PaddingValues(2.dp)) { Text("‹ GOI") }
-                Text(item.str("title"), maxLines = 1, modifier = Modifier.weight(1f))
-                Clock(session.str("expiresAt"), s.clockBase)
-                TextButton(onClick = { vm.change("check") }, enabled = status == "RUNNING" && !s.busy) {
-                    Text(if (s.busy || status == "CHECKING") "…" else tr("Проверить", "Check"))
-                }
-                TextButton(onClick = {
-                    workMode = !workMode
-                    if (workMode) panel = "TTY"
-                }, contentPadding = PaddingValues(2.dp)) {
-                    Text(if (workMode) tr("Обычный вид", "Full view") else tr("К терминалу", "Terminal"))
-                }
-            }
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
-                if (workMode) {
-                    TextButton(onClick = { panel = "TTY" }) { Text("TTY") }
-                    TextButton(onClick = { panel = "brief" }) { Text(tr("Задание", "Brief")) }
-                    TextButton(onClick = { panel = "tips" }) { Text(tr("Подсказки", "Hints")) }
-                    TextButton(onClick = { panel = "result" }) {
-                        Text(s.checks?.let(::checkSummary) ?: tr("Итог", "Result"), maxLines = 1)
-                    }
-                    if (grafana) TextButton(onClick = { panel = "graphs" }) { Text("Grafana") }
-                } else {
-                listOf("TTY" to "TTY", "brief" to tr("Задание", "Brief"), "tips" to tr("Подсказки", "Hints"),
-                    "result" to (s.checks?.let { check ->
-                        checkSummary(check)
-                    } ?: tr("Итог", "Result"))
-                ).forEach { (key, title) ->
-                    TextButton(onClick = { panel = key }, contentPadding = PaddingValues(5.dp)) {
-                        Text(if (panel == key) "• $title" else title)
-                    }
-                }
-                if (grafana) TextButton(onClick = { panel = "graphs" }) { Text("Grafana") }
-                }
-                TextButton(onClick = { stopping = true }) { Text(tr("Стоп", "Stop")) }
-            }
+            SessionHeader(item.str("title"), session.str("expiresAt"), s.clockBase, focusMode, panel, grafana,
+                s.checks, s.busy || status == "CHECKING", vm::back, { vm.change("check") }, {
+                    focusMode = !focusMode
+                    if (focusMode) panel = "TTY"
+                }, { panel = it }, { stopping = true })
             Row(Modifier.weight(1f)) {
                 if (wide) {
                     Box(Modifier.fillMaxWidth(fraction)) {
@@ -148,6 +118,60 @@ fun Training(vm: Journal, s: Screen) {
             confirmation = null
         }) { Text(tr("Подтвердить", "Confirm")) } },
         dismissButton = { TextButton(onClick = { stopping = false; confirmation = null }) { Text(tr("Отмена", "Cancel")) } })
+}
+
+@Composable
+internal fun SessionHeader(title: String, expiresAt: String, clockBase: Long, focused: Boolean, panel: String,
+                           grafana: Boolean, checks: CheckSnapshot?, checking: Boolean, back: () -> Unit,
+                           check: () -> Unit, toggleFocus: () -> Unit, select: (String) -> Unit, stop: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Tool(Mark.Back, tr("Назад", "Back"), onClick = back)
+        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (expiresAt.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Glyph(Mark.Clock, 14.dp, MaterialTheme.colorScheme.onSurfaceVariant, tr("Осталось", "Remaining"))
+                Clock(expiresAt, clockBase)
+            }
+        }
+        Button(onClick = check, enabled = !checking, shape = ControlShape,
+            contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.padding(start = 8.dp)) {
+            if (checking) CircularProgressIndicator(Modifier.size(20.dp).semantics {
+                contentDescription = tr("Проверяем решение", "Checking solution")
+            }, strokeWidth = 2.dp)
+            else Text(tr("Проверить", "Check"))
+        }
+        Tool(if (focused) Mark.ExitFocus else Mark.Focus,
+            if (focused) tr("Обычный вид", "Full view") else tr("Только терминал", "Focus terminal"), onClick = toggleFocus)
+    }
+    if (!focused) {
+        val result = tr("Итог", "Result") + when {
+            checks == null -> ""
+            checks.passed == null -> " !"
+            else -> " ${checks.criteria.count { it.ok }}/${checks.criteria.size}"
+        }
+        val sections = listOf("TTY" to "TTY", "brief" to tr("Задание", "Brief"),
+            "tips" to tr("Подсказки", "Hints"), "result" to result) +
+            if (grafana) listOf("graphs" to "Grafana") else emptyList()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup()) {
+                sections.forEach { (key, label) ->
+                    val selected = panel == key
+                    Box(Modifier.selectable(selected, role = Role.Tab) { select(key) }.heightIn(min = 48.dp)
+                        .widthIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                        Text(label, Modifier.padding(horizontal = 10.dp), style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (selected) Box(Modifier.align(Alignment.BottomCenter).height(3.dp).width(28.dp)
+                            .background(MaterialTheme.colorScheme.primary, ControlShape))
+                    }
+                }
+            }
+            IconButton(onClick = stop) {
+                Glyph(Mark.Stop, 19.dp, MaterialTheme.colorScheme.error, tr("Остановить тренировку", "Stop training"))
+            }
+        }
+        HorizontalDivider()
+    }
 }
 
 @Composable
@@ -203,8 +227,12 @@ private fun TrainingPanel(panel: String, info: JSONObject, item: JSONObject, res
             }
             else -> {
                 Heading(item.str("title"))
-                Label(tr("Прошло", "Elapsed"))
-                Clock(s.attempt!!.str("readyAt"), s.clockBase, true)
+                s.attempt!!.str("readyAt").takeIf { it.isNotBlank() }?.let { readyAt ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Label(tr("Прошло", "Elapsed"))
+                        Clock(readyAt, s.clockBase, true)
+                    }
+                }
                 Materials(item)
             }
         }

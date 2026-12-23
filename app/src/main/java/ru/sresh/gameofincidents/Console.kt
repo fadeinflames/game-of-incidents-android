@@ -7,6 +7,15 @@ import android.view.inputmethod.InputMethodManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,8 +23,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -145,6 +156,9 @@ class Shell(context: Context, api: Platform, id: String, scope: CoroutineScope, 
     }
 
     init {
+        clipToOutline = true
+        outlineProvider = android.view.ViewOutlineProvider.BOUNDS
+        setBackgroundColor(0xFF121516.toInt())
         settings.apply {
             javaScriptEnabled = true
             allowFileAccess = false
@@ -196,6 +210,7 @@ fun Console(api: Platform, id: String, foreground: Boolean, modifier: Modifier) 
     val observations = remember(id) { mutableStateListOf<Observation>() }
     var font by remember { mutableIntStateOf(prefs.getInt("font", 14)) }
     var searchOpen by remember { mutableStateOf(false) }
+    var tools by remember { mutableStateOf(false) }
     var hideKeys by remember { mutableStateOf(false) }
     var nextTty by remember(id) { mutableIntStateOf(2) }
     val tabs = remember(id) { mutableStateListOf(Shell(context, api, id, scope, 1)) }
@@ -205,38 +220,90 @@ fun Console(api: Platform, id: String, foreground: Boolean, modifier: Modifier) 
     LifecycleEventEffect(Lifecycle.Event.ON_START) { tabs.forEach { it.link.resume() } }
     DisposableEffect(tabs) { onDispose { tabs.forEach { it.dispose() } } }
     Column(modifier) {
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
-            tabs.indices.forEach { n ->
-                TextButton(onClick = { active.ctrl = false; active.alt = false; index = n }, contentPadding = PaddingValues(4.dp)) {
-                    Text((if (n == index) "● " else "○ ") + tabs[n].tty)
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer),
+            verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1.65f), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()).selectableGroup()) {
+                    tabs.forEachIndexed { n, tab ->
+                        Box(Modifier.selectable(index == n, role = Role.Tab) {
+                            active.ctrl = false
+                            active.alt = false
+                            index = n
+                        }.heightIn(min = 48.dp).widthIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                            Text("TTY " + tab.tty, Modifier.padding(horizontal = 5.dp),
+                                color = if (index == n) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelLarge, fontFamily = FontFamily.Monospace)
+                            if (index == n) Box(Modifier.align(Alignment.BottomCenter).height(3.dp).width(28.dp)
+                                .background(MaterialTheme.colorScheme.primary, ControlShape))
+                        }
+                    }
+                }
+                if (tabs.size < 3) Tool(Mark.Plus, tr("Новая вкладка", "New terminal")) {
+                    active.ctrl = false
+                    active.alt = false
+                    tabs.add(Shell(context, api, id, scope, nextTty++))
+                    index = tabs.lastIndex
                 }
             }
-            if (tabs.size > 1) TextButton(onClick = {
-                val removed = tabs.removeAt(index)
-                index = minOf(index, tabs.lastIndex)
-                removed.dispose()
-            }) { Text("×") }
-            if (tabs.size < 3) TextButton(onClick = {
-                active.ctrl = false
-                active.alt = false
-                tabs.add(Shell(context, api, id, scope, nextTty++))
-                index = tabs.lastIndex
-            }) { Text("+ TTY") }
-            TextButton(onClick = { active.link.connect(true) }, enabled = active.connection in
-                listOf(tr("Открыт в другом окне", "Open in another window"), tr("Отключён", "Disconnected"),
-                    tr("Стенд недоступен", "Lab unavailable"))) { Text(active.connection + if (active.connection == tr("На связи", "Online")) "" else " ↻") }
-            KeyButton(if (hideKeys) tr("Клавиши", "Keys") else tr("Свернуть ряд", "Hide keys")) {
-                hideKeys = !hideKeys
-                searchOpen = false
-                active.ctrl = false
-                active.alt = false
+            val online = active.connection == tr("На связи", "Online")
+            val retry = active.connection in listOf(tr("Открыт в другом окне", "Open in another window"),
+                tr("Отключён", "Disconnected"), tr("Стенд недоступен", "Lab unavailable"))
+            Row(Modifier.weight(1f).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(7.dp).background(when {
+                    online -> MaterialTheme.colorScheme.primary
+                    retry -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.outline
+                }, CircleShape))
+                Text(active.connection, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (retry) Tool(Mark.Refresh, tr("Переподключиться", "Reconnect")) { active.link.connect(true) }
+            Box {
+                Tool(Mark.More, tr("Инструменты терминала", "Terminal tools")) { tools = true }
+                DropdownMenu(tools, { tools = false }) {
+                    fun close() { tools = false }
+                    DropdownMenuItem(text = { Text(tr("Найти в выводе", "Find in output")) },
+                        leadingIcon = { Glyph(Mark.Search) }, onClick = {
+                            close()
+                            searchOpen = !searchOpen
+                            active.searchMatch = null
+                        })
+                    DropdownMenuItem(text = { Text(tr("Черновик", "Draft")) }, onClick = { close(); active.draftOpen = true })
+                    DropdownMenuItem(text = { Text(tr("Выделение → черновик", "Selection → draft")) }, onClick = {
+                        close()
+                        active.evaluateJavascript("Bridge.selection(term.getSelection())", null)
+                    })
+                    DropdownMenuItem(text = { Text(tr("Наблюдение", "Observe")) }, onClick = {
+                        close()
+                        active.evaluateJavascript("Bridge.observeSelection(term.getSelection())", null)
+                    })
+                    DropdownMenuItem(text = { Text(if (hideKeys) tr("Показать клавиши", "Show keys") else tr("Скрыть клавиши", "Hide keys")) },
+                        leadingIcon = { Glyph(Mark.Keyboard) }, onClick = {
+                            close()
+                            hideKeys = !hideKeys
+                            searchOpen = false
+                            active.ctrl = false
+                            active.alt = false
+                        })
+                    if (tabs.size > 1) DropdownMenuItem(text = { Text(tr("Закрыть TTY ", "Close TTY ") + active.tty) },
+                        leadingIcon = { Glyph(Mark.Close) }, onClick = {
+                            close()
+                            val removed = tabs.removeAt(index)
+                            index = minOf(index, tabs.lastIndex)
+                            removed.dispose()
+                        })
+                }
             }
         }
-        Box(Modifier.fillMaxWidth().weight(1f)) {
+        Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
             tabs.forEachIndexed { n, shell ->
                 key(shell) {
                     AndroidView(factory = { shell }, modifier = Modifier.fillMaxSize()
-                        .graphicsLayer { alpha = if (index == n && foreground) 1f else 0f },
+                        .graphicsLayer {
+                            clip = true
+                            alpha = if (index == n && foreground) 1f else 0f
+                        },
                         update = {
                             val visible = n == index && foreground
                             it.visibility = if (visible) android.view.View.VISIBLE else android.view.View.INVISIBLE
@@ -248,46 +315,53 @@ fun Console(api: Platform, id: String, foreground: Boolean, modifier: Modifier) 
                 }
             }
         }
-        if (!hideKeys) Row(Modifier.horizontalScroll(rememberScrollState())) {
-            listOf("Esc" to "\u001b", "Tab" to "\t", "Ctrl" to "", "Alt" to "", "←" to "\u001b[D",
-                "↑" to "\u001b[A", "↓" to "\u001b[B", "→" to "\u001b[C", "|" to "|").forEach { (title, data) ->
-                val enabled = (title == "Ctrl" && active.ctrl) || (title == "Alt" && active.alt)
-                KeyButton(if (enabled) "•$title" else title) {
-                    when (title) {
-                        "Ctrl" -> active.ctrl = !active.ctrl
-                        "Alt" -> active.alt = !active.alt
-                        else -> active.press(data)
-                    }
+        if (!hideKeys) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer),
+            verticalAlignment = Alignment.CenterVertically) {
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val minimum = maxOf(48.dp, 42.dp * LocalDensity.current.fontScale)
+                val keyWidth = maxWidth / (maxWidth / minimum).toInt().coerceAtLeast(1)
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    listOf("Esc" to "\u001b", "Tab" to "\t", "Ctrl" to "", "Alt" to "",
+                        "↑" to "\u001b[A", "↓" to "\u001b[B", "←" to "\u001b[D", "→" to "\u001b[C", "|" to "|")
+                        .forEach { (title, data) ->
+                            val enabled = (title == "Ctrl" && active.ctrl) || (title == "Alt" && active.alt)
+                            KeyButton(title, Modifier.width(keyWidth), enabled) {
+                                when (title) {
+                                    "Ctrl" -> active.ctrl = !active.ctrl
+                                    "Alt" -> active.alt = !active.alt
+                                    else -> active.press(data)
+                                }
+                            }
+                        }
                 }
             }
-            KeyButton(tr("Ещё", "More")) { symbols = !symbols; prefs.edit().putBoolean("symbols", symbols).apply() }
-            KeyButton(tr("Черновик", "Draft")) { active.draftOpen = true }
-            KeyButton(tr("Выделение → черновик", "Selection → draft")) {
-                active.evaluateJavascript("Bridge.selection(term.getSelection())", null)
+            KeyButton(tr("Ещё", "More"), active = symbols) {
+                symbols = !symbols
+                prefs.edit().putBoolean("symbols", symbols).apply()
             }
-            KeyButton(tr("Наблюдение", "Observe")) {
-                active.evaluateJavascript("Bridge.observeSelection(term.getSelection())", null)
+            if (WindowInsets.ime.getBottom(LocalDensity.current) > 0) {
+                Tool(Mark.Keyboard, tr("Скрыть клавиатуру", "Hide keyboard")) { keyboard?.hide() }
             }
-            KeyButton(tr("Найти", "Find")) { searchOpen = !searchOpen; active.searchMatch = null }
-            KeyButton("⌨↓") { keyboard?.hide() }
         }
         if (searchOpen) Row(verticalAlignment = Alignment.CenterVertically) {
             val searchText = active.searchText
             OutlinedTextField(searchText, { active.searchText = it; active.searchMatch = null }, Modifier.weight(1f),
                 singleLine = true, label = { Text(tr("В загруженном выводе", "In loaded output")) })
-            TextButton(onClick = {
+            Tool(Mark.Back, tr("Предыдущее совпадение", "Previous match")) {
                 active.evaluateJavascript("searchBuffer(" + JSONObject.quote(searchText) + ",-1)", null)
-            }) { Text("↑") }
-            TextButton(onClick = {
+            }
+            Tool(Mark.Forward, tr("Следующее совпадение", "Next match")) {
                 active.evaluateJavascript("searchBuffer(" + JSONObject.quote(searchText) + ",1)", null)
-            }) { Text("↓") }
-            TextButton(onClick = {
+            }
+            Tool(Mark.Close, tr("Закрыть поиск", "Close search")) {
                 active.evaluateJavascript("term.scrollToBottom()", null)
                 active.newOutput = false
                 active.searchMatch = null
                 searchOpen = false
-            }) { Text(tr("Последняя строка", "Latest")) }
-            active.searchMatch?.let { found -> Text(if (found) "✓" else tr("Нет совпадения", "No match")) }
+            }
+        }
+        if (searchOpen && active.searchMatch == false) {
+            Subtle(tr("Нет совпадения", "No match"), Modifier.padding(horizontal = 12.dp))
         }
         if (active.newOutput) {
             TextButton(onClick = { active.evaluateJavascript("term.scrollToBottom()", null); active.newOutput = false }) {
@@ -301,7 +375,7 @@ fun Console(api: Platform, id: String, foreground: Boolean, modifier: Modifier) 
                     active.review(it.toString())
                 }
             }
-            KeyButton("⚙") { keySettingsOpen = true }
+            Tool(Mark.Tune, tr("Настроить клавиши", "Customize keys")) { keySettingsOpen = true }
             for (key in candidates.filter { it in configuredKeys }) KeyButton(key) {
                 if (key == "Home") active.press("\u001b[H")
                 else if (key == "End") active.press("\u001b[F")
@@ -393,6 +467,12 @@ fun Console(api: Platform, id: String, foreground: Boolean, modifier: Modifier) 
 }
 
 @Composable
-private fun KeyButton(label: String, press: () -> Unit) {
-    TextButton(onClick = press, contentPadding = PaddingValues(4.dp), modifier = Modifier.widthIn(min = 40.dp)) { Text(label) }
+private fun KeyButton(label: String, modifier: Modifier = Modifier, active: Boolean = false, press: () -> Unit) {
+    TextButton(onClick = press, shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(3.dp),
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface),
+        modifier = modifier.widthIn(min = 48.dp).padding(horizontal = 2.dp).semantics { if (active) selected = true }) {
+        Text(label, maxLines = 1, fontFamily = FontFamily.Monospace)
+    }
 }

@@ -6,12 +6,33 @@ import androidx.compose.ui.text.input.TextFieldValue
 
 class ProtocolTest {
     @Test fun originBoundary() {
-        assertEquals(OFFICIAL, origin("https://GAME.sresh.ru:443/"))
+        assertEquals(OFFICIAL, origin("https://GAME.fadeinflames.xyz:443/"))
         assertEquals("https://host:8443", origin("https://host:8443"))
         for (bad in listOf("http://server", "https://a@b", "https://host/a", "https://host/?x", "https://host#abc", "https://host/../")) {
             assertTrue(runCatching { origin(bad) }.isFailure)
         }
         assertTrue(runCatching { segment("../private") }.isFailure)
+    }
+
+    @Test fun onlyOfficialAddressMigrates() {
+        val custom = "https://custom.example"
+        assertNull(migrateSavedServer(null))
+        assertEquals(OFFICIAL, migrateSavedServer(LEGACY_OFFICIAL))
+        assertEquals(OFFICIAL, migrateSavedServer(origin("https://GAME.SRESH.RU:443/")))
+        assertEquals(custom, migrateSavedServer(custom))
+        assertEquals(setOf(OFFICIAL, custom), migratedServerList(setOf(LEGACY_OFFICIAL, custom, OFFICIAL)))
+        assertEquals(setOf(custom), migratedServerList(setOf(custom)))
+        assertEquals(setOf(OFFICIAL), migratedServerList(setOf(LEGACY_OFFICIAL)))
+    }
+
+    @Test fun contentLinkBoundary() {
+        assertTrue(isOfficialContentLink("https://game.fadeinflames.xyz/scenarios/nginx-incident"))
+        assertTrue(isOfficialContentLink("$OFFICIAL/sessions/session_1?source=web#brief"))
+        for (invalid in listOf("$LEGACY_OFFICIAL/scenarios/example", "$OFFICIAL.evil.test/scenarios/example",
+            "$OFFICIAL@evil.test/sessions/1", "$OFFICIAL/scenarios/a%2Fb", "$OFFICIAL//scenarios/1",
+            "$OFFICIAL/sessions/..", "$OFFICIAL/settings/1", "$OFFICIAL/sessions/1/2")) {
+            assertFalse(invalid, isOfficialContentLink(invalid))
+        }
     }
 
     @Test fun terminalPolicy() {

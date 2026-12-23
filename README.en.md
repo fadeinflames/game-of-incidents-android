@@ -2,13 +2,15 @@
 
 # Game of Incidents for Android
 
-[Русский](README.md) · [Training platform](https://game.sresh.ru) · [Server source](https://github.com/fadeinflames/game-of-incidents)
+[Русский](README.md) · [Training platform](https://game.fadeinflames.xyz) · [Server source](https://github.com/fadeinflames/game-of-incidents)
 
 [![Android CI](https://github.com/fadeinflames/game-of-incidents-android/actions/workflows/ci.yml/badge.svg)](https://github.com/fadeinflames/game-of-incidents-android/actions/workflows/ci.yml) [![Android 8+](https://img.shields.io/badge/Android-8%2B-356344)](app/build.gradle.kts) [![Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 Investigate incidents in live Linux or Kubernetes labs. Open a shell, test your hypothesis, get a score and read the debrief. Sign into the same server on your computer to continue the attempt.
 
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="30%" alt="GOI"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="30%" alt="Nginx · 502"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="30%" alt="TTY">
+<img src="docs/screenshots/connect.png" width="30%" alt="Server selection"> <img src="docs/screenshots/catalog-dark.png" width="30%" alt="Catalog and warm-up"> <img src="docs/screenshots/incident.png" width="30%" alt="Incident brief">
+
+Beta.3 on the Android 16 emulator in Russian. The catalog and brief show sample data.
 
 - Search terminal output, pin observations, edit drafts per tab and compare criteria across consecutive checks.
 - On compatible servers, practice metrics, code, selectors and SQL in short warm-ups. Review mistakes in the app or the browser.
@@ -18,7 +20,7 @@ Investigate incidents in live Linux or Kubernetes labs. Open a shell, test your 
 
 ## Install
 
-[Download 0.1.0-beta.2 APK](https://github.com/fadeinflames/game-of-incidents-android/releases/download/v0.1.0-beta.2/game-of-incidents.apk) · [SHA-256](https://github.com/fadeinflames/game-of-incidents-android/releases/download/v0.1.0-beta.2/game-of-incidents.apk.sha256) · [Release notes](https://github.com/fadeinflames/game-of-incidents-android/releases/tag/v0.1.0-beta.2)
+[Download 0.1.0-beta.3 APK](https://github.com/fadeinflames/game-of-incidents-android/releases/download/v0.1.0-beta.3/game-of-incidents.apk) · [SHA-256](https://github.com/fadeinflames/game-of-incidents-android/releases/download/v0.1.0-beta.3/game-of-incidents.apk.sha256) · [Release notes](https://github.com/fadeinflames/game-of-incidents-android/releases/tag/v0.1.0-beta.3)
 
 [![Add to Obtainium (beta)](https://img.shields.io/badge/Add_to_Obtainium-beta-304e76)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22ru.sresh.gameofincidents%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Ffadeinflames%2Fgame-of-incidents-android%22%2C%22author%22%3A%22fadeinflames%22%2C%22name%22%3A%22Game%20of%20Incidents%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%7D%22%7D) · [How to install with Obtainium](#updates)
 
@@ -31,11 +33,13 @@ This is a prerelease for Android 8 and newer. Open the APK from Downloads and al
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Use `gradlew.bat` on Windows. See the [build guide](docs/build.md). On iPhone or iPad, open the [installation guide](https://game.sresh.ru/install) or `/install` on your updated server in Safari. See Apple's instructions for [iPhone](https://support.apple.com/guide/iphone/iphea86e5236/ios) and [iPad](https://support.apple.com/guide/ipad/ipad8f1f7a29/ipados).
+Use `gradlew.bat` on Windows. See the [build guide](docs/build.md). On iPhone or iPad, open the [installation guide](https://game.fadeinflames.xyz/install) or `/install` on your updated server in Safari. See Apple's instructions for [iPhone](https://support.apple.com/guide/iphone/iphea86e5236/ios) and [iPad](https://support.apple.com/guide/ipad/ipad8f1f7a29/ipados).
 
 ## Connect
 
-Confirm the official address `https://game.sresh.ru`, enter an HTTPS origin or select a QR image containing that origin. The server must support [API v1](docs/api-self-hosted.md). Older deployments may require an upgrade. Change servers in your profile. The lab timer keeps running when the phone is locked.
+Tap **Connect**. Starting with beta.3, the app automatically replaces the previous official address with `https://game.fadeinflames.xyz`. Sign in again after the switch.
+
+For a self-hosted installation, tap **Other server or QR code** and enter an HTTPS origin or select a QR image containing that origin. Saved custom servers remain in the list. The server must support [API v1](docs/api-self-hosted.md). The lab timer keeps running when the phone is locked.
 
 ## Updates
 

@@ -1,0 +1,1 @@
+The official server moved to game.fadeinflames.xyz. Sign in again after the automatic switch. Saved custom servers are unchanged. Browse incidents, history and your profile in separate tabs. Choose a mode before launching a lab. Focus mode gives the terminal more space while keeping the timer and Check button visible.

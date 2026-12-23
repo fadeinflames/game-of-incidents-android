@@ -13,7 +13,7 @@ class ControlsTest {
     @Test fun loginKeepsServerVisibleAndRequiresCredentials() {
         val app = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
             .targetContext.applicationContext as android.app.Application
-        val vm = Journal(app)
+        val vm = Journal(app, app.getSharedPreferences("controls-test", 0)) { error("No server expected") }
         compose.setContent { SignIn(vm, Screen(Page.LOGIN, "https://training.example")) }
         compose.onNodeWithText("https://training.example").assertExists()
         val login = compose.onNodeWithText(tr("Войти", "Sign in"))
